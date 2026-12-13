@@ -273,7 +273,7 @@ async function pull() {
   const paths = [...new Set([...Object.keys(sha).filter(p => p.startsWith(sp) && p.endsWith('.json')), ...[...pend.keys()].filter(p => p.startsWith(sp))])];
   const out = [];
   for (let i = 0; i < paths.length; i += 8) out.push(...await Promise.all(paths.slice(i, i+8).map(readJ)));
-  S.sessions = out.filter(Boolean).sort((a,b)=> (b.start||b.date).localeCompare(a.start||a.date));
+  S.sessions = out.filter(Boolean).map(fixSets).sort((a,b)=> (b.start||b.date).localeCompare(a.start||a.date));
   // older workouts already in the repo (any other JSON outside the app folder)
   S.legacy = [];
   if (cfg.legacy) {
@@ -317,6 +317,8 @@ function adaptLegacy(j, src) {
 }
 
 /* ================= data helpers ================= */
+/* a saved set that has kg or reps counts as done, even if ✓ was not tapped */
+const fixSets = s => { if (s && s.exercises) for (const e of s.exercises) for (const x of e.sets) if (x.kg != null || x.reps != null) x.done = true; return s; };
 const allSessions = () => [...S.sessions, ...S.legacy].sort((a,b)=>(b.start||b.date).localeCompare(a.start||a.date));
 function lastFor(key, excludeId) {
  for (const s of allSessions()) { if (s.id === excludeId) continue; const e = s.exercises.find(x => x.key === key); if (e && e.sets.some(x => x.done && (x.kg != null || x.reps != null))) return { s, e }; }
@@ -414,7 +416,7 @@ let pendingStart = 0;
 function confirmInline() { if (Date.now() - pendingStart < 4000) return true; pendingStart = Date.now(); toast('Ai un antrenament în curs. Apasă din nou ca să-l înlocuiești.'); return false; }
 async function finishWorkout() {
  const a = S.active; if (!a) return;
- const ex = a.exercises.map(e => ({ key: e.key, name: e.name, target: e.target, note: e.note, sets: e.sets.filter(s => s.done || s.kg != null || s.reps != null).map(s => ({ kg: s.kg ?? num(s.phKg), reps: s.reps ?? num(s.phReps), done: !!s.done })) })).filter(e => e.sets.length);
+ const ex = a.exercises.map(e => ({ key: e.key, name: e.name, target: e.target, note: e.note, sets: e.sets.filter(s => s.done || s.kg != null || s.reps != null).map(s => ({ kg: s.kg ?? num(s.phKg), reps: s.reps ?? num(s.phReps), done: true })) })).filter(e => e.sets.length);
  if (!ex.length) { toast('Nu ai notat nicio serie.'); return; }
  const sess = { id: a.id, date: a.date, start: a.start, end: new Date().toISOString(), programId: a.programId, dayId: a.dayId, title: a.title, athlete: cfg.athlete, exercises: ex };
  S.sessions.unshift(sess); S.active = null; stopRest(); await idb.del('kv', 'active');
@@ -688,7 +690,7 @@ document.addEventListener('input', ev => {
  if (t.dataset.w && S.active) {
   const exEl = t.closest('.ex'); if (!exEl) return; const e = S.active.exercises[+exEl.dataset.i];
   const setEl = t.closest('.set');
-  if (setEl) e.sets[+setEl.dataset.j][t.dataset.w] = t.value.trim() === '' ? null : num(t.value);
+  if (setEl) { const st = e.sets[+setEl.dataset.j]; st[t.dataset.w] = t.value.trim() === '' ? null : num(t.value); st.done = st.kg != null && st.reps != null; setEl.classList.toggle('done', st.done); }
   else if (t.dataset.w === 'rest') e.rest = +t.value || cfg.rest;
   else if (t.dataset.w === 'note') e.note = t.value;
   else if (t.dataset.w === 'setup') { libEntry(e.key, e.name).setup = t.value; clearTimeout(t._t); t._t = setTimeout(() => saveJson(P.lib(), S.lib, `Setări aparat: ${e.name}`), 1200); }
@@ -712,7 +714,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ================= boot ================= */
 (async () => {
- const snap = await idb.get('kv', 'snap'); if (snap) Object.assign(S, snap);
+ const snap = await idb.get('kv', 'snap'); if (snap) { Object.assign(S, snap); S.sessions.forEach(fixSets); }
  S.active = (await idb.get('kv', 'active')) || null;
  await countPending(); render();
  if (cfg.token && cfg.athlete) pull();
