@@ -753,6 +753,7 @@ function vCheckin() {
 function vSettings(first) {
  return `<h1>${first ? 'Conectează-te la GitHub' : 'Setări'}</h1>
  <p class="mute">Datele tale (programe, antrenamente, imaginile aparatelor) se salvează în repo-ul tău GitHub. Tokenul rămâne doar pe acest dispozitiv.</p>
+ ${first ? `<div class="card hero"><h3>Ai configurat deja pe alt dispozitiv?</h3><p class="mute small" style="margin:4px 0 8px">Pe laptop: Setări → „Copiază codul de conectare”. Trimite-l pe telefon (Notițe, AirDrop) și lipește-l aici.</p><textarea id="s-code" placeholder="RUTINA1…" style="min-height:70px" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="btn pri" style="margin-top:8px" data-act="code-use">Conectează cu codul</button></div>` : ''}
  <div class="card">
   <label for="s-ath">Numele tău (sportiv)</label><input type="text" id="s-ath" value="${esc(cfg.athlete)}" placeholder="ex. Florin">
   <label for="s-repo">Repo (owner/nume)</label><input type="text" id="s-repo" value="${esc(cfg.repo)}" autocapitalize="off" autocorrect="off">
@@ -763,7 +764,7 @@ function vSettings(first) {
   <div class="row" style="margin-top:14px"><button class="btn pri" data-act="cfg-save">Salvează și conectează</button>${cfg.token ? '<button class="btn" data-act="sync">Sincronizează acum</button>' : ''}</div>
   <p class="small" id="cfg-msg" style="margin:10px 0 0">${S.err ? `<span style="color:var(--bad)">${esc(S.err)}</span>` : ''}</p>
  </div>
- ${cfg.token ? `<div class="card small mute">Fișiere în repo: <code>${esc(base())}/programs.json</code>, <code>exercises.json</code> (imagini + setări aparat), <code>checkins.json</code>, <code>sessions/AAAA/*.json</code>, <code>images/&lt;exercițiu&gt;/*.jpg</code>.<br>În așteptare: ${S.pending}.<div class="row" style="margin-top:10px"><button class="btn sm bad" data-act="logout">Deconectează acest dispozitiv</button></div></div>` : ''}`;
+ ${cfg.token ? `<div class="card small mute">Fișiere în repo: <code>${esc(base())}/programs.json</code>, <code>exercises.json</code> (imagini + setări aparat), <code>checkins.json</code>, <code>sessions/AAAA/*.json</code>, <code>images/&lt;exercițiu&gt;/*.jpg</code>.<br>În așteptare: ${S.pending}.<div class="row" style="margin-top:10px"><button class="btn sm" data-act="code-copy">Copiază codul de conectare</button><button class="btn sm bad" data-act="logout">Deconectează acest dispozitiv</button></div></div>` : ''}`;
 }
 
 /* ================= router ================= */
@@ -853,6 +854,18 @@ document.addEventListener('click', async ev => {
    try { const r = await gh(`/repos/${cfg.repo}`); if (!r.permissions?.push) throw new Error('Tokenul poate citi repo-ul, dar nu poate scrie. Dă-i permisiunea Contents: Read and write.'); if (!cfg.branch) cfg.branch = r.default_branch || 'main'; }
    catch (e) { cfg = old; msg.innerHTML = `<span style="color:var(--bad)">${esc(e.status === 404 ? 'Repo-ul nu a fost găsit sau tokenul nu are acces la el.' : e.status === 401 ? 'Token invalid sau expirat.' : e.message)}</span>`; return; }
    saveCfg(); msg.textContent = 'Conectat. Încarc datele…'; await pull(); location.hash = '#home'; break;
+  }
+  case 'code-copy': {
+   const code = 'RUTINA1' + b64enc(JSON.stringify({ a: cfg.athlete, r: cfg.repo, t: cfg.token, b: cfg.branch, f: cfg.root }));
+   try { await navigator.clipboard.writeText(code); toast('Cod copiat. Trimite-l doar ție (Notițe, AirDrop): conține tokenul.', 4500); }
+   catch { modal(`<h2>Codul de conectare</h2><p class="mute small">Selectează și copiază. Conține tokenul: nu-l trimite altora.</p><textarea readonly style="min-height:120px">${esc(code)}</textarea><button class="btn" style="margin-top:10px" data-act="modal-close">Închide</button>`); }
+   break;
+  }
+  case 'code-use': {
+   const raw = $('#s-code').value.replace(/\s+/g, ''); const msg = $('#cfg-msg');
+   let c; try { if (!raw.startsWith('RUTINA1')) throw 0; c = JSON.parse(b64dec(raw.slice(7))); } catch { msg.innerHTML = '<span style="color:var(--bad)">Cod invalid. Copiază-l din nou de pe laptop.</span>'; return; }
+   $('#s-ath').value = c.a || ''; $('#s-repo').value = c.r || ''; $('#s-tok').value = c.t || ''; $('#s-br').value = c.b || ''; $('#s-root').value = c.f || 'trainlog';
+   $('[data-act=cfg-save]').click(); break;
   }
   case 'logout': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sigur? (datele rămân în GitHub)'; return; } cfg = { ...DEF }; saveCfg(); location.hash = '#settings'; render(); break;
  }
