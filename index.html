@@ -145,6 +145,12 @@ td,th{padding:8px 6px;border-top:1px solid var(--line);text-align:left}
 th{font-size:12px;color:var(--mute);font-weight:600;border-top:0}
 .dayex{display:grid;grid-template-columns:minmax(0,2fr) 60px 80px 34px;gap:6px;margin-top:6px}
 .dayex input{min-height:40px;padding:6px 8px;font-size:15px}
+.pick{min-height:40px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:#08080c;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.pick.empty{color:var(--mute);border-style:dashed}
+.pickrow{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:8px 4px;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;font-size:15px}
+.pickrow:first-child{border-top:0}.pickrow:hover{color:var(--acc2)}
+.grp{font-size:12px;color:var(--mute);font-weight:700;margin:16px 0 2px}
+.sheet.tall{min-height:70vh}
 </style>
 
 <input type="file" id="file" accept="image/*" multiple hidden>
@@ -172,6 +178,8 @@ const ICON = {
  prog2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+ dumb:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
  cam:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
 };
 
@@ -316,16 +324,110 @@ function adaptLegacy(j, src) {
  return [...sessions, ...Object.values(flat)].filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s.date));
 }
 
+/* ================= exercise catalog ================= */
+const PRESET_RO = {"Squat": "Genuflexiuni", "Front squat": "Genuflexiuni frontale", "Goblet squat": "Genuflexiuni cu gantera", "Leg press": "Presă picioare", "Hack squat": "Genuflexiuni la aparat Hack", "Bulgarian split squat": "Fandări bulgărești", "Lunges": "Fandări", "Step-up": "Urcări pe bancă", "Romanian deadlift": "Îndreptări românești", "Leg extension": "Extensii cvadriceps", "Lying leg curl": "Flexii femurali culcat", "Seated leg curl": "Flexii femurali șezând", "Hip thrust": "Împingeri din șold", "Glute bridge": "Pod fesier", "Hip abduction": "Abductor", "Hip adduction": "Adductor", "Standing calf raise": "Ridicări pe vârfuri în picioare", "Seated calf raise": "Ridicări pe vârfuri șezând", "Deadlift": "Îndreptări", "Sumo deadlift": "Îndreptări sumo", "Pull-up": "Tracțiuni", "Chin-up": "Tracțiuni priză supinată", "Lat pulldown": "Helcometru", "Seated cable row": "Ramat la cablu șezând", "Barbell row": "Ramat cu bara", "Dumbbell row": "Ramat cu gantera", "T-bar row": "Ramat la bara T", "Machine row": "Ramat la aparat", "Straight-arm pulldown": "Pullover la cablu", "Back extension": "Hiperextensii", "Shrug": "Ridicări din umeri", "Bench press": "Împins la piept cu bara", "Incline bench press": "Împins înclinat cu bara", "Decline bench press": "Împins declinat cu bara", "Dumbbell bench press": "Împins la piept cu gantere", "Incline dumbbell press": "Împins înclinat cu gantere", "Chest press": "Presă piept la aparat", "Pec deck": "Fluturări la aparat", "Dumbbell fly": "Fluturări cu gantere", "Cable crossover": "Fluturări la cablu", "Dips": "Flotări la paralele", "Push-up": "Flotări", "Overhead press": "Împins deasupra capului cu bara", "Dumbbell shoulder press": "Împins umeri cu gantere", "Shoulder press machine": "Presă umeri la aparat", "Arnold press": "Împins Arnold", "Lateral raise": "Ridicări laterale", "Cable lateral raise": "Ridicări laterale la cablu", "Front raise": "Ridicări frontale", "Rear delt fly": "Fluturări inverse", "Face pull": "Tras la față cu frânghia", "Upright row": "Ramat vertical", "Barbell curl": "Flexii biceps cu bara", "Dumbbell curl": "Flexii biceps cu gantere", "Hammer curl": "Flexii ciocan", "Preacher curl": "Biceps la pupitru", "Cable curl": "Biceps la cablu", "Concentration curl": "Biceps concentrat", "Triceps pushdown": "Extensii triceps la cablu", "Overhead triceps extension": "Extensii triceps deasupra capului", "Skull crusher": "Extensii triceps culcat", "Close-grip bench press": "Împins cu priză îngustă", "Plank": "Planșă", "Crunch": "Abdomene", "Cable crunch": "Abdomene la cablu", "Hanging leg raise": "Ridicări de picioare din atârnat", "Russian twist": "Răsuciri rusești", "Ab wheel": "Roata pentru abdomen", "Treadmill": "Bandă de alergare", "Stationary bike": "Bicicletă", "Rowing machine": "Aparat de vâslit", "Elliptical": "Eliptică", "Stair climber": "Scări"};
+const GROUPS = ['Picioare','Spate','Piept','Umeri','Brațe','Abdomen','Cardio','Proprii'];
+const PRESETS = [
+ ['Picioare', 'Squat', 'genuflexiuni,back-squat,genoflexiuni,squat-cu-bara'],
+ ['Picioare', 'Front squat', 'genuflexiuni-frontale'],
+ ['Picioare', 'Goblet squat', ''],
+ ['Picioare', 'Leg press', 'presa-picioare,presa-pentru-picioare,presa'],
+ ['Picioare', 'Hack squat', ''],
+ ['Picioare', 'Bulgarian split squat', 'fandari-bulgaresti,bulgarian-squat'],
+ ['Picioare', 'Lunges', 'fandari,lunge,walking-lunges'],
+ ['Picioare', 'Step-up', 'step-ups'],
+ ['Picioare', 'Romanian deadlift', 'rdl,indreptari-romanesti,romanian-deadlifts'],
+ ['Picioare', 'Leg extension', 'extensii-picioare,extensii-cvadriceps,leg-extensions'],
+ ['Picioare', 'Lying leg curl', 'leg-curl,flexii-picioare,flexii-femurali,leg-curls'],
+ ['Picioare', 'Seated leg curl', 'flexii-sezut'],
+ ['Picioare', 'Hip thrust', 'hip-thrusts,impingeri-sold'],
+ ['Picioare', 'Glute bridge', 'pod-fesier'],
+ ['Picioare', 'Hip abduction', 'abductor,abductori,abductie'],
+ ['Picioare', 'Hip adduction', 'adductor,adductori,adductie'],
+ ['Picioare', 'Standing calf raise', 'calf-raise,ridicari-pe-varfuri,gambe,calf-raises'],
+ ['Picioare', 'Seated calf raise', 'gambe-sezut'],
+ ['Spate', 'Deadlift', 'indreptari,deadlifts,conventional-deadlift'],
+ ['Spate', 'Sumo deadlift', 'indreptari-sumo'],
+ ['Spate', 'Pull-up', 'pullup,pull-ups,pullups,tractiuni'],
+ ['Spate', 'Chin-up', 'chinup,chin-ups,chinups,tractiuni-priza-supinata'],
+ ['Spate', 'Lat pulldown', 'helcometru,pulldown,lat-pull-down,tras-la-helcometru'],
+ ['Spate', 'Seated cable row', 'ramat-la-cablu,cable-row,ramat-sezut,seated-row'],
+ ['Spate', 'Barbell row', 'ramat-cu-bara,bent-over-row'],
+ ['Spate', 'Dumbbell row', 'ramat-cu-gantera,one-arm-row,db-row'],
+ ['Spate', 'T-bar row', 'ramat-t,t-bar'],
+ ['Spate', 'Machine row', 'ramat-la-aparat,chest-supported-row'],
+ ['Spate', 'Straight-arm pulldown', 'pullover-la-cablu'],
+ ['Spate', 'Back extension', 'hiperextensii,hyperextension,extensii-lombare'],
+ ['Spate', 'Shrug', 'shrugs,ridicari-umeri'],
+ ['Piept', 'Bench press', 'impins-la-piept,impins-la-banca,piept-cu-bara,bench'],
+ ['Piept', 'Incline bench press', 'impins-inclinat,incline-bench,piept-inclinat'],
+ ['Piept', 'Decline bench press', 'impins-declinat'],
+ ['Piept', 'Dumbbell bench press', 'impins-cu-gantere,db-bench-press'],
+ ['Piept', 'Incline dumbbell press', 'impins-inclinat-cu-gantere,incline-db-press'],
+ ['Piept', 'Chest press', 'presa-piept,presa-piept-aparat,chest-press-machine,impins-la-aparat'],
+ ['Piept', 'Pec deck', 'fluturari-aparat,pec-fly,butterfly,peck-deck'],
+ ['Piept', 'Dumbbell fly', 'fluturari,fluturari-cu-gantere,flyes'],
+ ['Piept', 'Cable crossover', 'fluturari-la-cablu,cable-fly,crossover'],
+ ['Piept', 'Dips', 'flotari-la-paralele,paralele,dip'],
+ ['Piept', 'Push-up', 'flotari,pushup,push-ups,pushups'],
+ ['Umeri', 'Overhead press', 'military-press,ohp,impins-deasupra-capului,presa-umeri-bara'],
+ ['Umeri', 'Dumbbell shoulder press', 'impins-umeri-gantere,presa-umeri-gantere'],
+ ['Umeri', 'Shoulder press machine', 'presa-umeri,presa-umeri-aparat,shoulder-press'],
+ ['Umeri', 'Arnold press', ''],
+ ['Umeri', 'Lateral raise', 'ridicari-laterale,lateral-raises,laterale'],
+ ['Umeri', 'Cable lateral raise', 'ridicari-laterale-cablu'],
+ ['Umeri', 'Front raise', 'ridicari-frontale,front-raises'],
+ ['Umeri', 'Rear delt fly', 'fluturari-inverse,reverse-fly,rear-delt'],
+ ['Umeri', 'Face pull', 'face-pulls'],
+ ['Umeri', 'Upright row', 'ramat-vertical'],
+ ['Brațe', 'Barbell curl', 'flexii-biceps-bara,biceps-cu-bara,bicep-curl'],
+ ['Brațe', 'Dumbbell curl', 'flexii-biceps-gantere,biceps-cu-gantere,db-curl'],
+ ['Brațe', 'Hammer curl', 'ciocan,hammer-curls,flexii-ciocan'],
+ ['Brațe', 'Preacher curl', 'biceps-la-pupitru,scott-curl'],
+ ['Brațe', 'Cable curl', 'biceps-la-cablu'],
+ ['Brațe', 'Concentration curl', 'biceps-concentrat'],
+ ['Brațe', 'Triceps pushdown', 'triceps-la-cablu,pushdown,triceps-pushdown,extensii-triceps-cablu'],
+ ['Brațe', 'Overhead triceps extension', 'extensii-triceps-deasupra-capului,french-press'],
+ ['Brațe', 'Skull crusher', 'skullcrusher,skull-crushers,extensii-triceps-culcat'],
+ ['Brațe', 'Close-grip bench press', 'impins-priza-ingusta'],
+ ['Abdomen', 'Plank', 'planca'],
+ ['Abdomen', 'Crunch', 'abdomene,crunches'],
+ ['Abdomen', 'Cable crunch', 'abdomene-la-cablu'],
+ ['Abdomen', 'Hanging leg raise', 'ridicari-picioare,leg-raise,ridicari-de-picioare'],
+ ['Abdomen', 'Russian twist', 'rasuciri'],
+ ['Abdomen', 'Ab wheel', 'roata-abdomen,ab-roller'],
+ ['Cardio', 'Treadmill', 'banda,alergare'],
+ ['Cardio', 'Stationary bike', 'bicicleta,bike'],
+ ['Cardio', 'Rowing machine', 'canotaj,rower'],
+ ['Cardio', 'Elliptical', 'eliptica'],
+ ['Cardio', 'Stair climber', 'scari,stairmaster']
+].map(([group, name, al]) => ({ group, name: `${name} (${PRESET_RO[name]})`, key: slug(name), aliases: [...(al ? al.split(',') : []), slug(PRESET_RO[name])].filter(x => x !== slug(name)), custom: false }));
+const PRESET = new Map(PRESETS.map(p => [p.key, p]));
+let AM = {};
+function buildAliases() { AM = {}; for (const p of PRESETS) for (const a of p.aliases) AM[a] = p.key; for (const k in S.lib) for (const a of (S.lib[k].aliases || [])) if (a !== k) AM[a] = k; }
+const canon = k => { let i = 0; while (AM[k] && i++ < 5) k = AM[k]; return k; };
+const norm = t => String(t || '').trim() ? slug(t).replace(/-/g, ' ') : '';
+function catalog() {
+ const out = [...PRESETS];
+ for (const k in S.lib) if (!PRESET.has(k) && !AM[k]) out.push({ key: k, name: S.lib[k].name || k, group: 'Proprii', aliases: S.lib[k].aliases || [], custom: true });
+ return out;
+}
+function exName(k) { k = canon(k); if (PRESET.has(k)) return PRESET.get(k).name; if (S.lib[k]?.name) return S.lib[k].name; for (const s of allSessions()) { const e = s.exercises.find(x => x.key === k); if (e) return e.name; } return k; }
+function lev(a, b) { if (Math.abs(a.length - b.length) > 3) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j-1] + 1, prev + (a[i-1] === b[j-1] ? 0 : 1)); prev = t; } } return d[b.length]; }
+function similarTo(k) { const sc = c => Math.min(...[c.key, ...c.aliases].map(x => lev(k, x))); return catalog().filter(c => c.key !== k && ([c.key, ...c.aliases].some(x => lev(k, x) <= (k.length > 6 ? 2 : 1)) || (k.length >= 4 && (c.key.includes(k) || k.includes(c.key))))).sort((a, b) => sc(a) - sc(b)).slice(0, 4); }
+function usage() { const m = {}; for (const s of allSessions()) for (const e of s.exercises) { const k = canon(e.key); m[k] = (m[k] || 0) + 1; } return m; }
+function unknownKeys() { const cat = new Set(catalog().map(c => c.key)); const m = new Map(); for (const s of allSessions()) for (const e of s.exercises) { const k = canon(e.key); if (!cat.has(k)) { const r = m.get(k) || { key: k, name: e.name, n: 0 }; r.n++; m.set(k, r); } } for (const p of S.programs) for (const d of p.days) for (const e of d.exercises) { const k = canon(e.key || slug(e.name)); if (!cat.has(k) && !m.has(k)) m.set(k, { key: k, name: e.name, n: 0 }); } return [...m.values()]; }
+
 /* ================= data helpers ================= */
 /* a saved set that has kg or reps counts as done, even if ✓ was not tapped */
 const fixSets = s => { if (s && s.exercises) for (const e of s.exercises) for (const x of e.sets) if (x.kg != null || x.reps != null) x.done = true; return s; };
 const allSessions = () => [...S.sessions, ...S.legacy].sort((a,b)=>(b.start||b.date).localeCompare(a.start||a.date));
 function lastFor(key, excludeId) {
- for (const s of allSessions()) { if (s.id === excludeId) continue; const e = s.exercises.find(x => x.key === key); if (e && e.sets.some(x => x.done && (x.kg != null || x.reps != null))) return { s, e }; }
+ for (const s of allSessions()) { if (s.id === excludeId) continue; const ck = canon(key); const e = s.exercises.find(x => canon(x.key) === ck); if (e && e.sets.some(x => x.done && (x.kg != null || x.reps != null))) return { s, e }; }
  return null;
 }
 const setsTxt = sets => sets.filter(x => x.done).map(x => `${x.kg ?? '–'}kg×${x.reps ?? '–'}`).join(' · ');
-const libEntry = (key, name) => S.lib[key] ||= { name, images: [], setup: '' };
+const libEntry = (key, name) => { key = canon(key); const L = S.lib[key] ||= { name: name || exName(key), images: [], setup: '' }; L.aliases ||= []; return L; };
 const knownNames = () => { const m = new Map(); for (const k in S.lib) m.set(k, S.lib[k].name); for (const s of allSessions()) for (const e of s.exercises) if (!m.has(e.key)) m.set(e.key, e.name); for (const p of S.programs) for (const d of p.days) for (const e of d.exercises) if (!m.has(slug(e.name))) m.set(slug(e.name), e.name); return [...m.values()].sort((a,b)=>a.localeCompare(b,'ro')); };
 function nextDay() {
  const p = S.programs.find(p => p.active) || S.programs[0]; if (!p || !p.days.length) return null;
@@ -399,8 +501,8 @@ function stopRest() {}
 
 /* ================= workout ================= */
 async function saveActive() { await idb.set('kv', 'active', S.active); }
-function newExercise(name, sets = 3, reps = '', rest = cfg.rest, note = '') {
- const key = slug(name); const last = lastFor(key);
+function newExercise(name, sets = 3, reps = '', rest = cfg.rest, note = '', k = '') {
+ const key = canon(k || slug(name)); name = exName(key) === key ? name : exName(key); const last = lastFor(key);
  const n = Math.max(1, sets || (last ? last.e.sets.filter(x=>x.done).length : 3));
  const rows = Array.from({ length: n }, (_, i) => { const ls = last?.e.sets.filter(x=>x.done)[i]; return { kg: null, reps: null, done: false, phKg: ls?.kg ?? '', phReps: ls?.reps ?? (String(reps).match(/\d+/)?.[0] || '') }; });
  return { key, name, target: reps ? `${n}×${reps}` : '', rest: +rest || cfg.rest, note, sets: rows };
@@ -409,7 +511,7 @@ async function startWorkout(programId, dayId) {
  if (S.active && !confirmInline('start')) return;
  const p = S.programs.find(x => x.id === programId), d = p?.days.find(x => x.id === dayId);
  const now = new Date();
- S.active = { id: `${today()}-${uid()}`, date: today(), start: now.toISOString(), programId: p?.id || null, dayId: d?.id || null, title: d ? `${p.name} · ${d.name}` : 'Antrenament liber', exercises: d ? d.exercises.map(e => newExercise(e.name, +e.sets || 3, e.reps, e.rest, e.note)) : [] };
+ S.active = { id: `${today()}-${uid()}`, date: today(), start: now.toISOString(), programId: p?.id || null, dayId: d?.id || null, title: d ? `${p.name} · ${d.name}` : 'Antrenament liber', exercises: d ? d.exercises.map(e => newExercise(e.name, +e.sets || 3, e.reps, e.rest, e.note, e.key)) : [] };
  await saveActive(); location.hash = '#workout'; render();
 }
 let pendingStart = 0;
@@ -425,11 +527,12 @@ async function finishWorkout() {
 }
 
 /* ================= views ================= */
-const NAV = [['home','Acasă','home'],['programs','Programe','prog'],['workout','Antrenament','play'],['history','Istoric','hist'],['progress','Progres','prog2'],['checkin','Check-in','check'],['settings','Setări','gear']];
+const NAV = [['home','Acasă','home'],['programs','Programe','prog'],['workout','Antrenament','play'],['history','Istoric','hist'],['progress','Progres','prog2'],['exercises','Exerciții','dumb'],['checkin','Check-in','check'],['settings','Setări','gear']];
 function paintNav(cur) {
- const on = k => cur === k || (cur.startsWith('program') && k === 'programs') || (cur.startsWith('session') && k === 'history') ? 'on' : '';
+ const MORE = ['more','progress','exercises','checkin','settings'];
+ const on = k => cur === k || (cur.startsWith('program') && k === 'programs') || (cur.startsWith('session') && k === 'history') || (cur.startsWith('ex-') && k === 'exercises') || (k === 'more' && (MORE.includes(cur) || cur.startsWith('ex-'))) ? 'on' : '';
  $('#sidenav').innerHTML = NAV.map(([k,l,i]) => `<a href="#${k}" class="${on(k)}">${ICON[i]}${l}</a>`).join('');
- $('#tabs').innerHTML = NAV.filter(n => ['home','programs','workout','history','progress'].includes(n[0])).map(([k,l,i]) => `<a href="#${k}" class="${on(k)}">${ICON[i]}${l}</a>`).join('');
+ $('#tabs').innerHTML = [...NAV.filter(n => ['home','programs','workout','history'].includes(n[0])), ['more','Mai mult','more']].map(([k,l,i]) => `<a href="#${k}" class="${on(k)}">${ICON[i]}${l}</a>`).join('');
  $('#who').innerHTML = cfg.athlete ? `<b>${esc(cfg.athlete)}</b><div class="mute small">${esc(cfg.repo)}</div>` : '<span class="mute">Neconectat</span>';
 }
 function paintSync() {
@@ -475,18 +578,18 @@ function vProgramEdit(id) {
   <label class="row" style="color:var(--ink);margin-top:12px"><input type="checkbox" data-f="active" ${p.active ? 'checked' : ''} style="width:20px;height:20px"> Program activ (apare pe Acasă)</label></div>
  ${p.days.map((d, di) => `<div class="card"><div class="row"><input type="text" data-day="${di}" data-f="dname" value="${esc(d.name)}" class="grow" style="flex:1"><button class="btn sm" data-act="start" data-p="${esc(p.id)}" data-d="${esc(d.id)}" ${isNew ? 'disabled' : ''}>▶</button><button class="btn sm bad" data-act="day-del" data-i="${di}">✕</button></div>
   <div class="dayex mute small" style="margin-top:10px"><span>Exercițiu</span><span>Serii</span><span>Rep.</span><span></span></div>
-  ${d.exercises.map((e, ei) => `<div class="dayex"><input type="text" list="exnames" data-day="${di}" data-ex="${ei}" data-f="name" value="${esc(e.name)}"><input type="number" inputmode="numeric" data-day="${di}" data-ex="${ei}" data-f="sets" value="${esc(e.sets)}"><input type="text" data-day="${di}" data-ex="${ei}" data-f="reps" value="${esc(e.reps)}"><button class="x" data-act="ex-del" data-day="${di}" data-i="${ei}">✕</button></div>`).join('')}
+  ${d.exercises.map((e, ei) => `<div class="dayex"><button class="pick ${e.name ? '' : 'empty'}" data-act="pick-prog" data-day="${di}" data-ex="${ei}">${esc(e.name ? exName(e.key || slug(e.name)) : 'Alege exercițiul')}</button><input type="number" inputmode="numeric" data-day="${di}" data-ex="${ei}" data-f="sets" value="${esc(e.sets)}"><input type="text" data-day="${di}" data-ex="${ei}" data-f="reps" value="${esc(e.reps)}"><button class="x" data-act="ex-del" data-day="${di}" data-i="${ei}">✕</button></div>`).join('')}
   <button class="btn sm" style="margin-top:10px" data-act="ex-add" data-day="${di}">+ Exercițiu</button></div>`).join('')}
  <div class="row" style="margin-top:12px"><button class="btn" data-act="day-add">+ Zi</button><button class="btn" data-act="import">Lipește din text</button></div>
  <div class="row" style="margin-top:16px"><button class="btn pri grow" style="flex:1" data-act="prog-save">Salvează programul</button>${isNew ? '' : '<button class="btn bad" data-act="prog-del">Șterge</button>'}</div>
- <datalist id="exnames">${knownNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+`;
 }
 function parseProgramText(txt) {
  const days = []; let cur = null;
  for (let line of txt.split(/\r?\n/)) {
   line = line.replace(/^[\s•\-*\d.)]+(?=[A-Za-zĂÂÎȘȚăâîșț])/, '').trim(); if (!line) continue;
   const m = line.match(/^(.*?)[\s:–-]*(\d+)\s*[x×*X]\s*([\d\-–/]+(?:\s*(?:rep|reps|repetări))?)(.*)$/);
-  if (m && m[1].trim()) { if (!cur) days.push(cur = { id: uid(), name: 'Ziua 1', exercises: [] }); const rest = (m[4].match(/(\d+)\s*(s|sec|")/) || m[4].match(/pauz[ăa]\s*(\d+)/i) || [])[1]; cur.exercises.push({ name: m[1].replace(/[:–-]+$/, '').trim(), sets: +m[2], reps: m[3].replace(/\s*(rep|reps|repetări)/, '').trim(), rest: rest ? +rest : cfg.rest, note: m[4].trim() }); }
+  if (m && m[1].trim()) { if (!cur) days.push(cur = { id: uid(), name: 'Ziua 1', exercises: [] }); const rest = (m[4].match(/(\d+)\s*(s|sec|")/) || m[4].match(/pauz[ăa]\s*(\d+)/i) || [])[1]; cur.exercises.push({ key: canon(slug(m[1].replace(/[:–-]+$/, '').trim())), name: m[1].replace(/[:–-]+$/, '').trim(), sets: +m[2], reps: m[3].replace(/\s*(rep|reps|repetări)/, '').trim(), rest: rest ? +rest : cfg.rest, note: m[4].trim() }); }
   else if (/zi|day|antrenament|upper|lower|push|pull|legs|full|^[A-Z]\b|:$/i.test(line) && line.length < 50) days.push(cur = { id: uid(), name: line.replace(/:$/, ''), exercises: [] });
   else if (cur) cur.exercises.push({ name: line, sets: 3, reps: '', rest: cfg.rest, note: '' });
  }
@@ -504,14 +607,13 @@ function vWorkout() {
  }
  return `<div class="wbar"><div style="flex:1"><b>${esc(a.title)}</b><div class="mute small"><span class="t" id="elapsed"></span> · <span id="donecount"></span></div></div><button class="btn sm pri" data-act="finish">Termină</button></div>
  ${a.exercises.map((e, i) => exCard(e, i, a)).join('')}
- <div class="card" style="margin-top:12px"><label for="addex" style="margin-top:0">Adaugă exercițiu</label><div class="row"><input type="text" id="addex" list="exnames" placeholder="ex. Presă picioare" class="grow" style="flex:1"><button class="btn" data-act="w-add">Adaugă</button></div></div>
- <datalist id="exnames">${knownNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+ <button class="btn block" style="margin-top:12px" data-act="w-add">+ Adaugă exercițiu</button>
  <div class="row" style="margin-top:16px"><button class="btn pri grow" style="flex:1" data-act="finish">Termină și salvează</button><button class="btn bad" data-act="w-cancel">Renunță</button></div>`;
 }
 function exCard(e, i, a) {
- const last = lastFor(e.key, a.id); const L = S.lib[e.key] || { images: [], setup: '' };
+ const ck = canon(e.key); const last = lastFor(ck, a.id); const L = S.lib[ck] || { images: [], setup: '' };
  return `<div class="ex" data-i="${i}">
-  <div class="ex-h"><h3>${esc(e.name)} ${e.target ? `<span class="pill">${esc(e.target)}</span>` : ''}</h3>
+  <div class="ex-h"><h3>${esc(exName(ck))} ${e.target ? `<span class="pill">${esc(e.target)}</span>` : ''}</h3>
    <button class="x" data-act="w-up" data-i="${i}" title="Mută sus" aria-label="Mută sus">↑</button><button class="x" data-act="w-del" data-i="${i}" title="Scoate" aria-label="Scoate exercițiul">✕</button></div>
   <div class="last">${last ? `Data trecută (${fmtDate(last.s.date)}): <b>${esc(setsTxt(last.e.sets))}</b>` : 'Prima dată la acest exercițiu.'}${last?.e.note ? `<br>Notă: ${esc(last.e.note)}` : ''}</div>
   <div class="sets"><div class="set hd"><span>#</span><span>kg</span><span>rep.</span><span>✓</span><span></span></div>
@@ -521,8 +623,8 @@ function exCard(e, i, a) {
     <button class="chk" data-act="w-done" aria-label="Bifează seria ${j+1}">✓</button><button class="x" data-act="w-setdel" aria-label="Șterge seria">−</button></div>`).join('')}</div>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="w-setadd">+ Serie</button></div>
   <div class="setup"><div class="setup-h">${ICON.cam} Setare aparat <span class="mute small" style="font-weight:500">${L.images.length}/5</span></div>
-   <div class="thumbs">${L.images.map((im, k) => `<div class="thumb" data-act="view" data-key="${esc(e.key)}" data-k="${k}" data-img="${esc(im.path)}" role="button" aria-label="Imagine ${k+1}">${S.sha[im.path] ? '' : '<span class="up">nesincr.</span>'}</div>`).join('')}
-    ${L.images.length < 5 ? `<button class="thumb add" data-act="add-img" data-key="${esc(e.key)}" data-name="${esc(e.name)}" aria-label="Adaugă imagine">+</button>` : ''}</div>
+   <div class="thumbs">${L.images.map((im, k) => `<div class="thumb" data-act="view" data-key="${esc(ck)}" data-k="${k}" data-img="${esc(im.path)}" role="button" aria-label="Imagine ${k+1}">${S.sha[im.path] ? '' : '<span class="up">nesincr.</span>'}</div>`).join('')}
+    ${L.images.length < 5 ? `<button class="thumb add" data-act="add-img" data-key="${esc(ck)}" data-name="${esc(e.name)}" aria-label="Adaugă imagine">+</button>` : ''}</div>
    <input type="text" data-w="setup" value="${esc(L.setup)}" placeholder="ex. scaun pe 4, spătar pe 2, pin la 3" aria-label="Notă setare aparat">
    <input type="text" data-w="note" value="${esc(e.note || '')}" placeholder="Notă pentru azi (opțional)" style="margin-top:6px" aria-label="Notă exercițiu">
   </div></div>`;
@@ -543,7 +645,7 @@ function vSession(id) {
  const s = allSessions().find(x => x.id === id); if (!s) return '<p class="mute">Antrenamentul nu a fost găsit.</p>';
  const dur = s.end ? Math.round((new Date(s.end) - new Date(s.start)) / 60000) : null;
  return `<a href="#history" class="btn sm ghost">‹ Istoric</a><h1 style="margin:12px 0 4px">${esc(s.title)}</h1><p class="mute" style="margin:0 0 12px">${fmtDate(s.date)}${dur ? ` · ${dur} min` : ''}${s.legacy ? ` · importat din ${esc(s.src)}` : ''}</p>
- ${s.exercises.map(e => `<div class="card"><div class="row"><h3 class="grow" style="flex:1">${esc(e.name)}</h3><a class="small" href="#ex-${esc(e.key)}">Progres ›</a></div>
+ ${s.exercises.map(e => `<div class="card"><div class="row"><h3 class="grow" style="flex:1">${esc(exName(e.key))}</h3><a class="small" href="#ex-${esc(canon(e.key))}">Progres ›</a></div>
   <table><tr><th>#</th><th>kg</th><th>rep.</th><th>1RM est.</th></tr>${e.sets.map((x,i)=>`<tr style="${x.done?'':'opacity:.5'}"><td>${i+1}</td><td>${x.kg ?? '–'}</td><td>${x.reps ?? '–'}</td><td>${x.kg && x.reps ? Math.round(e1rm(x.kg,x.reps)) : '–'}</td></tr>`).join('')}</table>${e.note ? `<p class="mute small">${esc(e.note)}</p>` : ''}</div>`).join('')}
  ${s.legacy ? '' : `<div class="row" style="margin-top:14px"><button class="btn bad" data-act="sess-del" data-id="${esc(s.id)}">Șterge antrenamentul</button></div>`}`;
 }
@@ -551,9 +653,9 @@ function exStats() {
  const m = new Map();
  for (const s of [...allSessions()].reverse()) for (const e of s.exercises) {
   const done = e.sets.filter(x => x.done && x.kg && x.reps); if (!done.length) continue;
-  const r = m.get(e.key) || { key: e.key, name: e.name, pts: [] };
+  const k = canon(e.key); const r = m.get(k) || { key: k, name: exName(k), pts: [] };
   r.pts.push({ date: s.date, best: Math.max(...done.map(x => e1rm(x.kg, x.reps))), top: Math.max(...done.map(x => x.kg)), vol: done.reduce((t,x)=>t+x.kg*x.reps,0), sets: done });
-  m.set(e.key, r);
+  m.set(k, r);
  }
  return [...m.values()];
 }
@@ -572,20 +674,74 @@ function vProgress() {
  const weeks = []; const now = new Date(); now.setDate(now.getDate() - ((now.getDay()+6)%7));
  for (let i = 7; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - 7*i); const k = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; const e = new Date(d); e.setDate(e.getDate()+7); const ke = `${e.getFullYear()}-${pad(e.getMonth()+1)}-${pad(e.getDate())}`; weeks.push({ k, n: allSessions().filter(s => s.date >= k && s.date < ke).length }); }
  const mxw = Math.max(1, ...weeks.map(w => w.n));
- return `<h1>Progres</h1>
+ return `<div class="sec" style="margin-top:0"><h1 style="flex:1">Progres</h1><a class="btn sm" href="#exercises">Toate exercițiile</a></div>
  <div class="card" style="margin-top:12px"><h3>Antrenamente pe săptămână</h3><div class="bars" style="margin-top:10px">${weeks.map(w => `<div><span>${esc(fmtDate(w.k).replace(/^\S+\s/,''))}</span><i style="width:${w.n/mxw*100}%;opacity:${w.n?1:.15};min-width:4px"></i><b style="color:var(--ink)">${w.n}</b></div>`).join('')}</div></div>
  <div class="sec"><h2>Exerciții</h2></div>
  ${st.length ? `<div class="card list">${st.map(r => { const f = r.pts[0].best, l = r.pts.at(-1).best, ch = f ? Math.round((l-f)/f*100) : 0; return `<a href="#ex-${esc(r.key)}"><div style="flex:1"><b>${esc(r.name)}</b><div class="mute small">${r.pts.length} antrenamente · record ${Math.max(...r.pts.map(p=>p.top))} kg</div></div><span class="pill ${ch>0?'acc':''}">${ch>0?'+':''}${ch}%</span></a>`; }).join('')}</div>` : '<div class="card empty">Progresul apare după primele antrenamente.</div>'}`;
 }
 function vExercise(key) {
- const r = exStats().find(x => x.key === key); const L = S.lib[key];
- const name = r?.name || L?.name || key;
- return `<a href="#progress" class="btn sm ghost">‹ Progres</a><h1 style="margin:12px 0">${esc(name)}</h1>
+ key = canon(key); const r = exStats().find(x => x.key === key); const L = S.lib[key];
+ const name = exName(key); const pre = PRESET.get(key); const isCustom = !pre && !!L; const known = pre || L;
+ const al = (L?.aliases || []).map(a => { for (const s of allSessions()) { const e = s.exercises.find(x => x.key === a); if (e) return e.name; } return a; });
+ return `<a href="#exercises" class="btn sm ghost">‹ Exerciții</a><h1 style="margin:12px 0 4px">${esc(name)}</h1>
+ <p class="mute small" style="margin:0 0 12px">${pre ? esc(pre.group) : isCustom ? 'Exercițiu propriu' : 'Nu e în listă'}${al.length ? ` · include și: ${esc([...new Set(al)].join(', '))}` : ''}</p>
+ <div class="row" style="margin-bottom:12px">${isCustom ? `<button class="btn sm" data-act="ex-rename" data-key="${esc(key)}">Redenumește</button>` : ''}${!pre ? `<button class="btn sm" data-act="merge" data-key="${esc(key)}">Unifică cu alt exercițiu</button>` : ''}${!known ? `<button class="btn sm" data-act="keep" data-key="${esc(key)}" data-name="${esc(name)}">Păstrează ca exercițiu propriu</button>` : ''}</div>
  ${L && (L.images.length || L.setup) ? `<div class="card"><div class="setup-h">${ICON.cam} Setare aparat</div><div class="thumbs">${L.images.map((im,k)=>`<div class="thumb" data-act="view" data-key="${esc(key)}" data-k="${k}" data-img="${esc(im.path)}" role="button"></div>`).join('')}</div>${L.setup ? `<p style="margin:4px 0 0">${esc(L.setup)}</p>` : ''}</div>` : ''}
  ${r ? `<div class="grid2" style="margin-top:12px"><div class="stat"><b>${Math.max(...r.pts.map(p=>p.top))} kg</b><span>greutate maximă</span></div><div class="stat"><b>${Math.round(Math.max(...r.pts.map(p=>p.best)))} kg</b><span>1RM estimat (record)</span></div></div>
  <div class="card" style="margin-top:12px"><h3>1RM estimat</h3>${lineChart(r.pts, 'best', 'kg')}</div>
  <div class="card"><h3>Istoric</h3><table><tr><th>Data</th><th>Serii</th></tr>${[...r.pts].reverse().map(p => `<tr><td style="white-space:nowrap">${esc(fmtDate(p.date))}</td><td>${esc(setsTxt(p.sets))}</td></tr>`).join('')}</table></div>` : '<div class="card empty">Nicio serie notată încă.</div>'}`;
 }
+function exList(q) {
+ const nq = norm(q || ''); const u = usage(); const cat = catalog().filter(c => !nq || norm(c.name).includes(nq) || c.aliases.some(a => a.replace(/-/g, ' ').includes(nq)));
+ return GROUPS.map(g => { const it = cat.filter(c => c.group === g); return it.length ? `<div class="grp">${g}</div><div class="card list" style="padding:4px 14px">${it.map(c => `<a href="#ex-${esc(c.key)}"><div style="flex:1"><b style="font-weight:600">${esc(c.name)}</b></div>${(S.lib[c.key]?.images || []).length ? `<span class="mute">${ICON.cam}</span>` : ''}${u[c.key] ? `<span class="pill">${u[c.key]}×</span>` : ''}<span class="mute">›</span></a>`).join('')}</div>` : ''; }).join('') || '<div class="card empty">Niciun exercițiu găsit.</div>';
+}
+function vExercises() {
+ const unk = unknownKeys();
+ return `<div class="sec" style="margin-top:0"><h1 style="flex:1">Exerciții</h1><button class="btn pri sm" data-act="ex-new">+ Exercițiu propriu</button></div>
+ <p class="mute small" style="margin:0 0 12px">Alegi mereu din listă, așa că același exercițiu are același nume și „Data trecută” apare corect.</p>
+ ${unk.length ? `<div class="card" style="border-color:rgba(229,38,46,.45)"><h3>De verificat (${unk.length})</h3><p class="mute small" style="margin:4px 0 6px">Nume scrise de mână care nu sunt în listă. Unifică-le cu exercițiul corect ca istoricul să se adune într-un loc.</p><div class="list">${unk.map(x => `<div><div style="flex:1"><b style="font-weight:600">${esc(x.name)}</b><div class="mute small">${x.n} antrenamente${(() => { const sm = similarTo(x.key)[0]; return sm ? ` · seamănă cu ${esc(sm.name)}` : ''; })()}</div></div><button class="btn sm" data-act="merge" data-key="${esc(x.key)}">Unifică</button><button class="btn sm ghost" data-act="keep" data-key="${esc(x.key)}" data-name="${esc(x.name)}">Păstrează</button></div>`).join('')}</div></div>` : ''}
+ <input type="text" id="exq" placeholder="Caută (ex. presă, deadlift, biceps)" style="margin-top:12px" autocomplete="off">
+ <div id="exlist">${exList('')}</div>`;
+}
+function vMore() {
+ return `<h1>Mai mult</h1><div class="card list" style="margin-top:12px">${[['progress','Progres','prog2'],['exercises','Exerciții','dumb'],['checkin','Check-in','check'],['settings','Setări','gear']].map(([k,l,i]) => `<a href="#${k}"><span style="width:22px;color:var(--acc)">${ICON[i]}</span><b style="flex:1">${l}</b><span class="mute">›</span></a>`).join('')}</div>`;
+}
+
+/* ================= exercise picker ================= */
+let pickCb = null;
+function openPicker(title, cb) {
+ pickCb = cb;
+ modal(`<div class="row"><h2 style="flex:1">${esc(title)}</h2><button class="btn sm ghost" data-act="modal-close">Închide</button></div><input type="text" id="pq" placeholder="Caută sau scrie un exercițiu nou" autocomplete="off" style="margin-top:10px"><div id="plist"></div>`, true);
+ paintPicker('');
+}
+function paintPicker(q) {
+ const nq = norm(q); const cat = catalog(); const row = c => `<button class="pickrow" data-act="pick" data-key="${esc(c.key)}"><span style="flex:1">${esc(c.name)}</span>${c.custom ? '<span class="pill">propriu</span>' : ''}</button>`;
+ let h = '';
+ if (!nq) {
+  const seen = []; for (const s of allSessions()) for (const e of s.exercises) { const k = canon(e.key); if (!seen.includes(k) && cat.some(c => c.key === k)) seen.push(k); if (seen.length >= 8) break; }
+  if (seen.length) h += `<div class="grp">Folosite recent</div>${seen.map(k => row(cat.find(c => c.key === k))).join('')}`;
+  for (const g of GROUPS) { const it = cat.filter(c => c.group === g); if (it.length) h += `<div class="grp">${g}</div>${it.map(row).join('')}`; }
+ } else {
+  const hits = cat.filter(c => norm(c.name).includes(nq) || c.aliases.some(a => a.replace(/-/g, ' ').includes(nq)));
+  h += hits.length ? hits.map(row).join('') : `<p class="mute small">Nu e în listă.</p>`;
+  if (!hits.some(c => norm(c.name) === nq)) h += `<button class="btn block" style="margin-top:12px" data-act="pick-new">+ Adaugă „${esc(q.trim())}” ca exercițiu propriu</button>`;
+ }
+ $('#plist').innerHTML = h;
+}
+async function addCustom(name) {
+ const k = slug(name); if (PRESET.has(canon(k)) || S.lib[canon(k)]) return canon(k);
+ S.lib[k] = { name, images: [], setup: '', aliases: [], custom: true }; buildAliases();
+ await saveJson(P.lib(), S.lib, `Exercițiu nou: ${name}`); return k;
+}
+async function mergeInto(src, dst) {
+ src = canon(src); dst = canon(dst); if (src === dst) return;
+ const T = libEntry(dst, exName(dst)); const X = S.lib[src];
+ T.aliases = [...new Set([...T.aliases, src, ...(X?.aliases || [])])];
+ if (X) { T.images.push(...(X.images || []).slice(0, Math.max(0, 5 - T.images.length))); if (!T.setup && X.setup) T.setup = X.setup; delete S.lib[src]; }
+ buildAliases(); await saveJson(P.lib(), S.lib, `Unifică ${src} → ${exName(dst)}`); snapshot();
+ toast(`Unificat cu ${exName(dst)} ✓`);
+}
+
 function vCheckin() {
  const c = [...S.checkins].sort((a,b)=>a.date.localeCompare(b.date));
  return `<h1>Check-in</h1><p class="mute">Greutatea și măsurătorile, o dată pe săptămână.</p>
@@ -612,7 +768,8 @@ function vSettings(first) {
 
 /* ================= router ================= */
 function render() {
- const h = location.hash.slice(1) || 'home';
+ const h = decodeURIComponent(location.hash.slice(1)) || 'home';
+ buildAliases();
  paintNav(h); paintSync();
  const v = $('#view'); let html;
  if (!cfg.token || !cfg.athlete) html = vSettings(true);
@@ -626,6 +783,8 @@ function render() {
  else if (h === 'progress') html = vProgress();
  else if (h.startsWith('ex-')) html = vExercise(h.slice(3));
  else if (h === 'checkin') html = vCheckin();
+ else if (h === 'exercises') html = vExercises();
+ else if (h === 'more') html = vMore();
  else if (h === 'settings') html = vSettings(false);
  else html = vHome();
  const y = window.scrollY; v.innerHTML = html;
@@ -650,12 +809,25 @@ document.addEventListener('click', async ev => {
   case 'w-setdel': a.exercises[ei].sets.splice(sj, 1); saveActive(); render(); break;
   case 'w-del': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = '?'; toast('Apasă din nou ✕ ca să scoți exercițiul.'); return; } a.exercises.splice(ei, 1); saveActive(); render(); break;
   case 'w-up': if (ei > 0) { [a.exercises[ei-1], a.exercises[ei]] = [a.exercises[ei], a.exercises[ei-1]]; saveActive(); render(); } break;
-  case 'w-add': { const n = $('#addex').value.trim(); if (!n) return; a.exercises.push(newExercise(n, 0)); saveActive(); render(); break; }
+  case 'w-add': openPicker('Adaugă exercițiu', (k) => { S.active.exercises.push(newExercise(exName(k), 0, '', cfg.rest, '', k)); saveActive(); render(); }); break;
+  case 'pick-prog': { const di = +t.dataset.day, ex = +t.dataset.ex; openPicker('Alege exercițiul', (k) => { Object.assign(draft.days[di].exercises[ex], { key: k, name: exName(k) }); render(); }); break; }
+  case 'pick': { const cb = pickCb; closeModal(); cb && cb(t.dataset.key); break; }
+  case 'pick-new': {
+   const q = $('#pq').value.trim(); if (!q) return; const k = slug(q);
+   const sim = t.dataset.force ? [] : similarTo(k);
+   if (sim.length) { $('#plist').innerHTML = `<p style="margin:14px 0 4px"><b>Seamănă cu un exercițiu din listă.</b> Ai vrut unul dintre acestea?</p>${sim.map(c => `<button class="pickrow" data-act="pick" data-key="${esc(c.key)}"><span style="flex:1">${esc(c.name)}</span><span class="pill acc">alege</span></button>`).join('')}<button class="btn block ghost" style="margin-top:12px" data-act="pick-new" data-force="1">Nu, adaugă „${esc(q)}” ca exercițiu nou</button>`; return; }
+   const nk = await addCustom(q); const cb = pickCb; closeModal(); cb && cb(nk); break;
+  }
+  case 'ex-new': openPicker('Exercițiu propriu', (k) => { location.hash = '#ex-' + k; }); setTimeout(() => $('#pq')?.focus(), 50); break;
+  case 'merge': { const src = t.dataset.key; openPicker(`Unifică „${exName(src)}” cu…`, async (k) => { await mergeInto(src, k); location.hash = '#ex-' + canon(k); render(); }); break; }
+  case 'keep': { const k = t.dataset.key; S.lib[k] = { ...(S.lib[k] || { images: [], setup: '' }), name: t.dataset.name, aliases: S.lib[k]?.aliases || [], custom: true }; await saveJson(P.lib(), S.lib, `Exercițiu propriu: ${t.dataset.name}`); render(); toast('Păstrat ca exercițiu propriu'); break; }
+  case 'ex-rename': { const k = t.dataset.key; modal(`<h2>Redenumește</h2><input type="text" id="rnm" value="${esc(exName(k))}"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="ex-rename-go" data-key="${esc(k)}">Salvează</button><button class="btn" data-act="modal-close">Anulează</button></div>`); break; }
+  case 'ex-rename-go': { const k = t.dataset.key, n = $('#rnm').value.trim(); if (!n) return; libEntry(k).name = n; closeModal(); await saveJson(P.lib(), S.lib, `Redenumește: ${n}`); render(); break; }
   case 'w-cancel': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sigur? Se pierde tot'; return; } S.active = null; stopRest(); await idb.del('kv','active'); location.hash = '#home'; break;
   case 'finish': finishWorkout(); break;
   case 'add-img': fileTarget = { key: t.dataset.key, name: t.dataset.name }; $('#file').click(); break;
   case 'view': openViewer(t.dataset.key, +t.dataset.k); break;
-  case 'ex-add': draft.days[+t.dataset.day].exercises.push({ name: '', sets: 3, reps: '8-12', rest: cfg.rest, note: '' }); render(); break;
+  case 'ex-add': { const di = +t.dataset.day; openPicker('Adaugă în program', (k) => { draft.days[di].exercises.push({ key: k, name: exName(k), sets: 3, reps: '8-12', rest: cfg.rest, note: '' }); render(); }); break; }
   case 'ex-del': draft.days[+t.dataset.day].exercises.splice(+t.dataset.i, 1); render(); break;
   case 'day-add': draft.days.push({ id: uid(), name: `Ziua ${draft.days.length + 1}`, exercises: [] }); render(); break;
   case 'day-del': draft.days.splice(+t.dataset.i, 1); render(); break;
@@ -664,7 +836,7 @@ document.addEventListener('click', async ev => {
   case 'modal-close': closeModal(); break;
   case 'prog-save': {
    const p = { ...draft }; delete p._for; p.name = p.name.trim() || 'Programul meu';
-   p.days = p.days.map(d => ({ ...d, exercises: d.exercises.filter(e => e.name.trim()).map(e => ({ ...e, name: e.name.trim(), sets: +e.sets || 3, rest: +e.rest || cfg.rest })) }));
+   p.days = p.days.map(d => ({ ...d, exercises: d.exercises.filter(e => e.name.trim()).map(e => ({ ...e, key: canon(e.key || slug(e.name)), name: e.name.trim(), sets: +e.sets || 3, rest: +e.rest || cfg.rest })) }));
    if (p.active) S.programs.forEach(x => x.active = false);
    const i = S.programs.findIndex(x => x.id === p.id); i >= 0 ? S.programs[i] = p : S.programs.push(p);
    await saveJson(P.programs(), S.programs, `Program: ${p.name}`); draft = null; location.hash = '#programs'; toast('Program salvat'); break;
@@ -687,6 +859,8 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
  const t = ev.target;
+ if (t.id === 'pq') return paintPicker(t.value);
+ if (t.id === 'exq') { $('#exlist').innerHTML = exList(t.value); paintThumbs($('#exlist')); return; }
  if (t.dataset.w && S.active) {
   const exEl = t.closest('.ex'); if (!exEl) return; const e = S.active.exercises[+exEl.dataset.i];
   const setEl = t.closest('.set');
@@ -706,7 +880,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => { if (ev.target.dataset.f === 'active' && draft) draft.active = ev.target.checked; });
 let modalEl = null;
-function modal(html) { closeModal(); modalEl = document.createElement('div'); modalEl.className = 'modal'; modalEl.innerHTML = `<div class="sheet">${html}</div>`; modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); }); document.body.appendChild(modalEl); modalEl.querySelector('textarea,input')?.focus(); }
+function modal(html, tall) { closeModal(); modalEl = document.createElement('div'); modalEl.className = 'modal'; modalEl.innerHTML = `<div class="sheet${tall ? ' tall' : ''}">${html}</div>`; modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); }); document.body.appendChild(modalEl); if (!tall) modalEl.querySelector('textarea,input')?.focus(); }
 function closeModal() { modalEl?.remove(); modalEl = null; }
 window.addEventListener('online', () => { flush(); paintSync(); });
 window.addEventListener('offline', paintSync);
@@ -716,6 +890,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 (async () => {
  const snap = await idb.get('kv', 'snap'); if (snap) { Object.assign(S, snap); S.sessions.forEach(fixSets); }
  S.active = (await idb.get('kv', 'active')) || null;
+ buildAliases();
  await countPending(); render();
  if (cfg.token && cfg.athlete) pull();
 })();
