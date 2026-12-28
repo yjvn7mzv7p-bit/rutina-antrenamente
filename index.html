@@ -151,6 +151,14 @@ th{font-size:12px;color:var(--mute);font-weight:600;border-top:0}
 .pickrow:first-child{border-top:0}.pickrow:hover{color:var(--acc2)}
 .grp{font-size:12px;color:var(--mute);font-weight:700;margin:16px 0 2px}
 .sheet.tall{min-height:70vh}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.badge{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 12px;text-align:center}
+.badge .m{width:58px;height:58px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:radial-gradient(circle at 35% 30%,#ff6b6b,#b3141b);box-shadow:0 0 0 3px rgba(229,38,46,.25)}
+.badge b{display:block;font-size:14px;line-height:1.25}.badge span{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+.badge.off .m{background:#1b1b24;box-shadow:none;filter:grayscale(1);opacity:.45}.badge.off b{color:#a9a9b3}
+.badge .pb{height:5px;border-radius:4px;background:#1b1b24;margin-top:8px;overflow:hidden}.badge .pb i{display:block;height:100%;background:var(--acc)}
+.newb{text-align:center}.newb .badges{display:flex;flex-wrap:wrap;justify-content:center}.newb .badge{width:170px}.newb .m{width:84px;height:84px;font-size:42px}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}.newb .badge{animation:pop .5s ease-out both}
 </style>
 
 <input type="file" id="file" accept="image/*" multiple hidden>
@@ -179,6 +187,7 @@ const ICON = {
  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
  dumb:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
+ medal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="15" r="6"/><path d="M8.5 10 6 3h4l2 4 2-4h4l-2.5 7"/></svg>',
  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
  cam:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
 };
@@ -460,7 +469,7 @@ async function compress(file) {
 let fileTarget = null;
 $('#file').addEventListener('change', async ev => {
  const files = [...ev.target.files]; ev.target.value = ''; if (!fileTarget || !files.length) return;
- const { key, name } = fileTarget; const L = libEntry(key, name);
+ const before = earnedIds(); const { key, name } = fileTarget; const L = libEntry(key, name);
  const room = 5 - L.images.length; if (room <= 0) return toast('Maxim 5 imagini per exercițiu.');
  if (files.length > room) toast(`Am păstrat primele ${room} (maxim 5).`);
  for (const f of files.slice(0, room)) {
@@ -470,7 +479,7 @@ $('#file').addEventListener('change', async ev => {
   await enqueue({ path, b64: d.split(',')[1], msg: `Imagine aparat: ${name}` });
  }
  await saveJson(P.lib(), S.lib, `Setări aparat: ${name}`);
- render();
+ render(); showNewBadges(before);
 });
 function openViewer(key, idx) {
  const L = S.lib[key]; if (!L || !L.images.length) return;
@@ -521,15 +530,82 @@ async function finishWorkout() {
  const ex = a.exercises.map(e => ({ key: e.key, name: e.name, target: e.target, note: e.note, sets: e.sets.filter(s => s.done || s.kg != null || s.reps != null).map(s => ({ kg: s.kg ?? num(s.phKg), reps: s.reps ?? num(s.phReps), done: true })) })).filter(e => e.sets.length);
  if (!ex.length) { toast('Nu ai notat nicio serie.'); return; }
  const sess = { id: a.id, date: a.date, start: a.start, end: new Date().toISOString(), programId: a.programId, dayId: a.dayId, title: a.title, athlete: cfg.athlete, exercises: ex };
- S.sessions.unshift(sess); S.active = null; stopRest(); await idb.del('kv', 'active');
+ const before = earnedIds(); S.sessions.unshift(sess); S.active = null; stopRest(); await idb.del('kv', 'active');
  await saveJson(P.session(sess.id), sess, `Antrenament ${sess.date}: ${sess.title}`);
- snapshot(); location.hash = '#session-' + sess.id; toast('Antrenament salvat ✓');
+ snapshot(); location.hash = '#session-' + sess.id; toast('Antrenament salvat ✓'); setTimeout(() => showNewBadges(before), 400);
+}
+
+/* ================= badges ================= */
+const tone = v => v >= 1000 ? `${(v/1000).toLocaleString('ro-RO',{maximumFractionDigits:1})} t` : `${Math.round(v)} kg`;
+const weekOf = d => { const [y,m,dd] = d.slice(0,10).split('-').map(Number); const x = new Date(y, m-1, dd); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return `${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`; };
+const nextWeek = w => { const [y,m,d] = w.split('-').map(Number); const x = new Date(y, m-1, d + 7); return `${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`; };
+const bestRun = (weeks) => { const ws = [...weeks].sort(); let best = 0, run = 0, prev = null; for (const w of ws) { run = prev && nextWeek(prev) === w ? run + 1 : 1; best = Math.max(best, run); prev = w; } return best; };
+function badgeStats() {
+ const ss = [...allSessions()].sort((a,b) => (a.start||a.date).localeCompare(b.start||b.date));
+ const st = { n: ss.length, perWeek: {}, dayVol: {}, total: 0, prs: 0, plus: 0, long: 0 };
+ const first = {}, max = {}, best1 = {}, wkGroups = {};
+ for (const s of ss) {
+  const w = weekOf(s.date); st.perWeek[w] = (st.perWeek[w] || 0) + 1;
+  if (s.end && s.start && !s.legacy) { const min = (new Date(s.end) - new Date(s.start)) / 60000; if (min >= 60) st.long++; }
+  for (const e of s.exercises) {
+   const k = canon(e.key); const done = e.sets.filter(x => x.done && x.kg > 0 && x.reps > 0); if (!done.length) continue;
+   const v = done.reduce((t,x) => t + x.kg * x.reps, 0); st.dayVol[s.date] = (st.dayVol[s.date] || 0) + v; st.total += v;
+   const top = Math.max(...done.map(x => x.kg)); const e1 = Math.max(...done.map(x => e1rm(x.kg, x.reps)));
+   if (k in max && top > max[k]) st.prs++;
+   if (!(k in first)) first[k] = top; max[k] = Math.max(max[k] || 0, top); best1[k] = Math.max(best1[k] || 0, e1);
+   st.plus = Math.max(st.plus, max[k] - first[k]);
+   const g = PRESET.get(k)?.group; if (g) (wkGroups[w] ||= new Set()).add(g);
+  }
+ }
+ const need = ['Picioare','Spate','Piept','Umeri','Brațe'];
+ st.allGroups = Math.max(0, ...Object.values(wkGroups).map(set => need.filter(g => set.has(g)).length));
+ st.maxWeek = Math.max(0, ...Object.values(st.perWeek));
+ st.streak = bestRun(Object.keys(st.perWeek).filter(w => st.perWeek[w] >= 2));
+ st.maxDay = Math.max(0, ...Object.values(st.dayVol));
+ st.bw = [...S.checkins].filter(c => c.weight).sort((a,b) => a.date.localeCompare(b.date)).at(-1)?.weight || 0;
+ st.lift = Math.max(best1['squat'] || 0, best1['deadlift'] || 0);
+ st.ci = bestRun(new Set(S.checkins.map(c => weekOf(c.date))));
+ st.mach = Object.values(S.lib).filter(L => (L.images || []).length).length;
+ return st;
+}
+const BADGES = [
+ ['Regularitate', 'first', '🎯', 'Primul antrenament', 'Ai început', s => [s.n, 1]],
+ ['Regularitate', 'week3', '📅', '3 într-o săptămână', '3 antrenamente în aceeași săptămână', s => [s.maxWeek, 3]],
+ ['Regularitate', 'streak4', '🔥', '4 săptămâni la rând', 'Minim 2 antrenamente pe săptămână', s => [s.streak, 4]],
+ ['Regularitate', 'n10', '🥉', '10 antrenamente', '', s => [s.n, 10]],
+ ['Regularitate', 'n50', '🥈', '50 de antrenamente', '', s => [s.n, 50]],
+ ['Regularitate', 'n100', '🥇', '100 de antrenamente', '', s => [s.n, 100]],
+ ['Volum', 't1', '🏋️', 'Prima tonă', '1.000 kg ridicate într-o zi', s => [s.maxDay, 1000, tone]],
+ ['Volum', 't5', '💪', '5 tone într-o zi', '', s => [s.maxDay, 5000, tone]],
+ ['Volum', 't10', '🦍', '10 tone într-o zi', '', s => [s.maxDay, 10000, tone]],
+ ['Volum', 'tot100', '🚛', '100 de tone în total', 'Tot ce ai ridicat vreodată', s => [s.total, 100000, tone]],
+ ['Volum', 'tot1000', '🏗️', '1.000 de tone în total', '', s => [s.total, 1000000, tone]],
+ ['Progres', 'pr1', '🏆', 'Primul record', 'Mai greu decât oricând la un exercițiu', s => [s.prs, 1]],
+ ['Progres', 'plus10', '📈', '+10 kg', 'La un exercițiu, față de prima dată', s => [s.plus, 10, v => `${Math.round(v)} kg`]],
+ ['Progres', 'bw', '⚖️', 'Cât greutatea ta', '1RM estimat la Squat sau Deadlift ≥ greutatea din Check-in', s => s.bw ? [s.lift, s.bw, v => `${Math.round(v)} kg`] : [0, 1, () => 'fă un check-in']],
+ ['Durată', 'long60', '⏱️', 'Peste 60 de minute', 'Un antrenament lung, cronometrat în aplicație', s => [s.long, 1]],
+ ['Diversitate', 'groups', '🧩', 'Tot corpul', 'Picioare, spate, piept, umeri și brațe în aceeași săptămână', s => [s.allGroups, 5]],
+ ['Disciplină', 'ci4', '📋', 'Check-in 4 săptămâni', '4 săptămâni la rând', s => [s.ci, 4]],
+ ['Disciplină', 'mach10', '📸', 'Fotograf de sală', 'Poze la 10 aparate', s => [s.mach, 10]]
+].map(([cat, id, ic, name, desc, f]) => ({ cat, id, ic, name, desc, f }));
+function badgeState() { const st = badgeStats(); return BADGES.map(b => { const [cur, target, fmt] = b.f(st); return { ...b, cur, target, fmt, got: cur >= target }; }); }
+const earnedIds = () => new Set(badgeState().filter(b => b.got).map(b => b.id));
+const progTxt = b => b.fmt ? `${b.fmt(b.cur)} / ${b.fmt(b.target)}` : `${Math.floor(b.cur)} / ${b.target}`;
+const badgeCard = b => `<div class="badge ${b.got ? '' : 'off'}"><div class="m">${b.ic}</div><b>${esc(b.name)}</b>${b.desc ? `<span>${esc(b.desc)}</span>` : ''}${b.got ? '' : `<div class="pb"><i style="width:${Math.min(100, b.cur / b.target * 100)}%"></i></div><span>${esc(progTxt(b))}</span>`}</div>`;
+function vBadges() {
+ const all = badgeState(); const got = all.filter(b => b.got).length;
+ return `<h1>Insigne</h1><p class="mute" style="margin:4px 0 14px">${got} din ${all.length} câștigate. Se calculează din tot istoricul tău.</p>
+ ${[...new Set(all.map(b => b.cat))].map(c => `<div class="grp" style="font-size:13px">${c}</div><div class="badges">${all.filter(b => b.cat === c).sort((a,b) => b.got - a.got).map(badgeCard).join('')}</div>`).join('')}`;
+}
+function showNewBadges(before) {
+ const nb = badgeState().filter(b => b.got && !before.has(b.id)); if (!nb.length) return;
+ modal(`<div class="newb"><h2>${nb.length > 1 ? 'Insigne noi!' : 'Insignă nouă!'}</h2><div class="badges" style="margin:16px 0">${nb.map(badgeCard).join('')}</div><button class="btn pri block" data-act="modal-close">Super</button><a class="btn ghost block" style="margin-top:8px" href="#badges" data-act="modal-close">Vezi toate insignele</a></div>`);
 }
 
 /* ================= views ================= */
-const NAV = [['home','Acasă','home'],['programs','Programe','prog'],['workout','Antrenament','play'],['history','Istoric','hist'],['progress','Progres','prog2'],['exercises','Exerciții','dumb'],['checkin','Check-in','check'],['settings','Setări','gear']];
+const NAV = [['home','Acasă','home'],['programs','Programe','prog'],['workout','Antrenament','play'],['history','Istoric','hist'],['progress','Progres','prog2'],['exercises','Exerciții','dumb'],['badges','Insigne','medal'],['checkin','Check-in','check'],['settings','Setări','gear']];
 function paintNav(cur) {
- const MORE = ['more','progress','exercises','checkin','settings'];
+ const MORE = ['more','progress','badges','exercises','checkin','settings'];
  const on = k => cur === k || (cur.startsWith('program') && k === 'programs') || (cur.startsWith('session') && k === 'history') || (cur.startsWith('ex-') && k === 'exercises') || (k === 'more' && (MORE.includes(cur) || cur.startsWith('ex-'))) ? 'on' : '';
  $('#sidenav').innerHTML = NAV.map(([k,l,i]) => `<a href="#${k}" class="${on(k)}">${ICON[i]}${l}</a>`).join('');
  $('#tabs').innerHTML = [...NAV.filter(n => ['home','programs','workout','history'].includes(n[0])), ['more','Mai mult','more']].map(([k,l,i]) => `<a href="#${k}" class="${on(k)}">${ICON[i]}${l}</a>`).join('');
@@ -554,6 +630,7 @@ function vHome() {
    <div class="row"><button class="btn pri" data-act="start" data-p="${esc(nd.p.id)}" data-d="${esc(nd.d.id)}">▶ Începe antrenamentul</button><a class="btn ghost" href="#program-${esc(nd.p.id)}">Alege altă zi</a></div></div>` :
  `<div class="card hero" style="text-align:center"><h2>Antrenează-te și fără program</h2><p class="mute">Alegi exercițiile pe loc și notezi seriile. Sau îți faci un program cu zile.</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="start">▶ Antrenament fără program</button><a class="btn" href="#program-new">Creează un program</a></div></div>`}
  <div class="grid2" style="margin-top:12px"><div class="stat"><b>${thisWeek}</b><span>antrenamente săptămâna asta</span></div><div class="stat"><b>${Math.round(vol).toLocaleString('ro-RO')}</b><span>kg volum săptămâna asta</span></div><div class="stat"><b>${allSessions().length}</b><span>antrenamente în total</span></div></div>
+ ${(() => { const bs = badgeState(); const g = bs.filter(b => b.got); const nx = bs.filter(b => !b.got).sort((a,b) => b.cur/b.target - a.cur/a.target)[0]; return `<a class="card" href="#badges" style="display:flex;align-items:center;gap:12px;margin-top:12px;text-decoration:none;color:var(--ink)"><span style="font-size:26px">🏅</span><div style="flex:1"><b>${g.length} ${g.length === 1 ? 'insignă' : 'insigne'}</b><div class="mute small">${nx ? `Următoarea: ${esc(nx.name)} (${esc(progTxt(nx))})` : 'Le ai pe toate!'}</div></div><span class="mute">›</span></a>`; })()}
  ${last ? `<div class="sec"><h2>Ultimul antrenament</h2><a class="small" href="#history">Tot istoricul</a></div>${sessionRow(last, true)}` : ''}
  ${!a && nd ? `<div style="margin-top:12px"><button class="btn block ghost" data-act="start">Sau antrenament fără program</button></div>` : ''}`;
 }
@@ -704,7 +781,7 @@ function vExercises() {
  <div id="exlist">${exList('')}</div>`;
 }
 function vMore() {
- return `<h1>Mai mult</h1><div class="card list" style="margin-top:12px">${[['progress','Progres','prog2'],['exercises','Exerciții','dumb'],['checkin','Check-in','check'],['settings','Setări','gear']].map(([k,l,i]) => `<a href="#${k}"><span style="width:22px;color:var(--acc)">${ICON[i]}</span><b style="flex:1">${l}</b><span class="mute">›</span></a>`).join('')}</div>`;
+ return `<h1>Mai mult</h1><div class="card list" style="margin-top:12px">${[['progress','Progres','prog2'],['badges','Insigne','medal'],['exercises','Exerciții','dumb'],['checkin','Check-in','check'],['settings','Setări','gear']].map(([k,l,i]) => `<a href="#${k}"><span style="width:22px;color:var(--acc)">${ICON[i]}</span><b style="flex:1">${l}</b><span class="mute">›</span></a>`).join('')}</div>`;
 }
 
 /* ================= exercise picker ================= */
@@ -786,6 +863,7 @@ function render() {
  else if (h === 'checkin') html = vCheckin();
  else if (h === 'exercises') html = vExercises();
  else if (h === 'more') html = vMore();
+ else if (h === 'badges') html = vBadges();
  else if (h === 'settings') html = vSettings(false);
  else html = vHome();
  const y = window.scrollY; v.innerHTML = html;
@@ -794,7 +872,7 @@ function render() {
  paintThumbs(v); if (h === 'workout') tickElapsed();
 }
 let rendering = '';
-window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#program-')) draft = null; render(); });
+window.addEventListener('hashchange', () => { closeModal(); if (!location.hash.startsWith('#program-')) draft = null; render(); });
 
 /* ================= events ================= */
 document.addEventListener('click', async ev => {
@@ -844,7 +922,7 @@ document.addEventListener('click', async ev => {
   }
   case 'prog-del': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sigur?'; return; } S.programs = S.programs.filter(x => x.id !== draft.id); await saveJson(P.programs(), S.programs, 'Șterge program'); draft = null; location.hash = '#programs'; break;
   case 'sess-del': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sigur? Apasă iar'; return; } S.sessions = S.sessions.filter(x => x.id !== t.dataset.id); await enqueue({ path: P.session(t.dataset.id), del: true, msg: 'Șterge antrenament' }); snapshot(); location.hash = '#history'; break;
-  case 'ci-save': { const c = { date: $('#cdate').value || today(), weight: num($('#cw').value), waist: num($('#cwa').value), note: $('#cn').value.trim() }; if (c.weight == null && c.waist == null && !c.note) return toast('Completează cel puțin un câmp.'); S.checkins = S.checkins.filter(x => x.date !== c.date); S.checkins.push(c); await saveJson(P.checkins(), S.checkins, `Check-in ${c.date}`); render(); toast('Check-in salvat'); break; }
+  case 'ci-save': { const before = earnedIds(); const c = { date: $('#cdate').value || today(), weight: num($('#cw').value), waist: num($('#cwa').value), note: $('#cn').value.trim() }; if (c.weight == null && c.waist == null && !c.note) return toast('Completează cel puțin un câmp.'); S.checkins = S.checkins.filter(x => x.date !== c.date); S.checkins.push(c); await saveJson(P.checkins(), S.checkins, `Check-in ${c.date}`); render(); toast('Check-in salvat'); showNewBadges(before); break; }
   case 'cfg-save': {
    const nrepo = $('#s-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/^\/|\/$/g, '');
    const n = { ...cfg, athlete: $('#s-ath').value.trim(), repo: nrepo, token: $('#s-tok').value.trim(), branch: $('#s-br').value.trim(), root: $('#s-root').value.trim().replace(/^\/|\/$/g,'') || 'trainlog', legacy: $('#s-leg').checked };
