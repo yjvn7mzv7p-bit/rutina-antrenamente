@@ -110,8 +110,8 @@ input:focus,select:focus,textarea:focus,.btn:focus-visible{border-color:var(--ac
 .last{font-size:12.5px;color:var(--mute);margin:6px 0 10px;padding:8px 10px;background:#09090d;border-radius:10px;border:1px dashed var(--line)}
 .last b{color:#d7d7de;font-weight:600}
 .sets{display:grid;gap:6px}
-.set{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 44px 30px;gap:8px;align-items:center}
-.set.hd{font-size:11px;color:var(--mute);text-transform:none}
+.set{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px 26px;gap:6px;align-items:center}
+.set.hd{font-size:11px;color:var(--mute);text-transform:none;text-align:center}
 .set input{min-height:42px;text-align:center;padding:6px}
 .set .n{font-weight:800;color:var(--mute);text-align:center}
 .chk{width:44px;height:42px;border-radius:12px;border:1px solid var(--line);background:#08080c;display:grid;place-items:center;cursor:pointer;color:transparent;font-weight:900}
@@ -446,13 +446,15 @@ function unknownKeys() { const cat = new Set(catalog().map(c => c.key)); const m
 
 /* ================= data helpers ================= */
 /* a saved set that has kg or reps counts as done, even if ✓ was not tapped */
-const fixSets = s => { if (s && s.exercises) for (const e of s.exercises) for (const x of e.sets) if (x.kg != null || x.reps != null) x.done = true; return s; };
+const fixSets = s => { if (s && s.exercises) for (const e of s.exercises) for (const x of e.sets) if (x.kg != null || x.reps != null || x.sec != null) x.done = true; return s; };
+/* one set as text: 60kg×8, 8 rep., 45s, 20kg×45s */
+const fmtSet = (x, u = true) => { const kg = x.kg > 0 ? `${String(x.kg).replace('.', ',')}${u ? 'kg' : ''}` : ''; const r = x.reps != null ? (kg ? `×${x.reps}` : `${x.reps} rep.`) : ''; const t = x.sec != null ? `${kg || r ? '×' : ''}${x.sec}s` : ''; return (kg + r + t) || '–'; };
 const allSessions = () => [...S.sessions, ...S.legacy].sort((a,b)=>(b.start||b.date).localeCompare(a.start||a.date));
 function lastFor(key, excludeId) {
- for (const s of allSessions()) { if (s.id === excludeId) continue; const ck = canon(key); const e = s.exercises.find(x => canon(x.key) === ck); if (e && e.sets.some(x => x.done && (x.kg != null || x.reps != null))) return { s, e }; }
+ for (const s of allSessions()) { if (s.id === excludeId) continue; const ck = canon(key); const e = s.exercises.find(x => canon(x.key) === ck); if (e && e.sets.some(x => x.done && (x.kg != null || x.reps != null || x.sec != null))) return { s, e }; }
  return null;
 }
-const setsTxt = sets => sets.filter(x => x.done).map(x => `${x.kg ?? '–'}kg×${x.reps ?? '–'}`).join(' · ');
+const setsTxt = sets => sets.filter(x => x.done).map(x => fmtSet(x)).join(' · ');
 const libEntry = (key, name) => { key = canon(key); const L = S.lib[key] ||= { name: name || exName(key), images: [], setup: '' }; L.aliases ||= []; return L; };
 const knownNames = () => { const m = new Map(); for (const k in S.lib) m.set(k, S.lib[k].name); for (const s of allSessions()) for (const e of s.exercises) if (!m.has(e.key)) m.set(e.key, e.name); for (const p of S.programs) for (const d of p.days) for (const e of d.exercises) if (!m.has(slug(e.name))) m.set(slug(e.name), e.name); return [...m.values()].sort((a,b)=>a.localeCompare(b,'ro')); };
 function nextDay() {
@@ -530,21 +532,47 @@ async function saveActive() { await idb.set('kv', 'active', S.active); }
 function newExercise(name, sets = 3, reps = '', rest = cfg.rest, note = '', k = '') {
  const key = canon(k || slug(name)); name = exName(key) === key ? name : exName(key); const last = lastFor(key);
  const n = Math.max(1, sets || (last ? last.e.sets.filter(x=>x.done).length : 3));
- const rows = Array.from({ length: n }, (_, i) => { const ls = last?.e.sets.filter(x=>x.done)[i]; return { kg: null, reps: null, done: false, phKg: ls?.kg ?? '', phReps: ls?.reps ?? (String(reps).match(/\d+/)?.[0] || '') }; });
+ const rows = Array.from({ length: n }, (_, i) => { const ls = last?.e.sets.filter(x=>x.done)[i]; return { kg: null, reps: null, sec: null, done: false, phKg: ls?.kg ?? '', phReps: ls ? (ls.reps ?? '') : (String(reps).match(/\d+/)?.[0] || ''), phSec: ls?.sec ?? '' }; });
  return { key, name, target: reps ? `${n}×${reps}` : '', rest: +rest || cfg.rest, note, sets: rows };
 }
-async function startWorkout(programId, dayId) {
- if (S.active && !confirmInline('start')) return;
+/* exercises of a session, shaped for a new workout */
+const sessExercises = (sess, prog) => sess.exercises.map(e => { const k = canon(e.key); const pe = prog?.find(x => canon(x.key || slug(x.name)) === k); const n = e.sets.filter(x => x.done).length || e.sets.length || 3; return { key: k, name: exName(k), sets: n, reps: pe?.reps || '', rest: pe?.rest || cfg.rest, note: pe?.note || '' }; });
+const sig = list => list.map(e => `${canon(e.key || slug(e.name))}:${+e.sets || 3}`).join('|');
+function lastOfDay(p, d) { return S.sessions.find(s => s.programId === p.id && s.dayId === d.id) || null; }
+async function startWorkout(programId, dayId, mode, updateProgram) {
+ if (S.active && !mode && !confirmInline('start')) return;
  const p = S.programs.find(x => x.id === programId), d = p?.days.find(x => x.id === dayId);
+ let list = d ? d.exercises : [];
+ if (!mode) {
+  const last = d ? lastOfDay(p, d) : allSessions()[0];
+  const lastList = last ? sessExercises(last, d?.exercises) : [];
+  if (last && lastList.length && (!d || sig(lastList) !== sig(d.exercises))) return chooseStart(p, d, last, lastList);
+ }
+ if (mode === 'last') {
+  const last = d ? lastOfDay(p, d) : allSessions()[0];
+  if (last) list = sessExercises(last, d?.exercises);
+  if (d && updateProgram) { d.exercises = list.map(e => ({ ...e })); await saveJson(P.programs(), S.programs, `Program ${p.name} · ${d.name}: exercițiile de data trecută`); toast('Programul a fost actualizat'); }
+ }
  const now = new Date();
- S.active = { id: `${today()}-${uid()}`, date: today(), start: now.toISOString(), programId: p?.id || null, dayId: d?.id || null, title: d ? `${p.name} · ${d.name}` : 'Antrenament liber', exercises: d ? d.exercises.map(e => newExercise(e.name, +e.sets || 3, e.reps, e.rest, e.note, e.key)) : [] };
- await saveActive(); location.hash = '#workout'; render();
+ S.active = { id: `${today()}-${uid()}`, date: today(), start: now.toISOString(), programId: p?.id || null, dayId: d?.id || null, title: d ? `${p.name} · ${d.name}` : 'Antrenament liber', exercises: list.map(e => newExercise(e.name, +e.sets || 3, e.reps, e.rest, e.note, e.key)) };
+ await saveActive(); closeModal(); location.hash = '#workout'; render();
+}
+function chooseStart(p, d, last, lastList) {
+ const li = list => list.length ? `<ul style="margin:8px 0 0;padding-left:18px;color:#cfcfd6;font-size:14px">${list.map(e => `<li>${esc(exName(e.key || slug(e.name)).replace(/\s*\(.*\)$/, ''))} <span class="mute">· ${(+e.sets || 3) === 1 ? '1 serie' : (+e.sets || 3) + ' serii'}</span></li>`).join('')}</ul>` : '<p class="mute small" style="margin:8px 0 0">Fără exerciții, le alegi pe loc.</p>';
+ const pid = esc(p?.id || ''), did = esc(d?.id || '');
+ modal(`<h2>Cum pornești ${d ? esc(d.name) : 'antrenamentul'}?</h2>
+  <p class="mute small" style="margin:4px 0 12px">${d ? 'Ultima dată ai făcut alte exerciții decât cele salvate în program.' : 'Poți relua exercițiile de la ultimul antrenament.'}</p>
+  <div class="card" style="margin-top:0"><b>Ca ultima dată</b><div class="mute small">${esc(last.title || 'Antrenament')} · ${fmtDate(last.date)}</div>${li(lastList)}
+   ${d ? `<label class="row" style="color:var(--ink);margin-top:12px;font-size:14px"><input type="checkbox" id="upd-prog" style="width:20px;height:20px"> Salvează și în program</label>` : ''}
+   <button class="btn pri block" style="margin-top:12px" data-act="start-mode" data-m="last" data-p="${pid}" data-d="${did}">Pornește ca ultima dată</button></div>
+  <div class="card"><b>${d ? 'Programul salvat' : 'Antrenament gol'}</b>${d ? `<div class="mute small">${esc(p.name)} · ${esc(d.name)}</div>` : ''}${li(d ? d.exercises : [])}
+   <button class="btn block" style="margin-top:12px" data-act="start-mode" data-m="program" data-p="${pid}" data-d="${did}">${d ? 'Pornește după program' : 'Pornește gol'}</button></div>`);
 }
 let pendingStart = 0;
 function confirmInline() { if (Date.now() - pendingStart < 4000) return true; pendingStart = Date.now(); toast('Ai un antrenament în curs. Apasă din nou ca să-l înlocuiești.'); return false; }
 async function finishWorkout() {
  const a = S.active; if (!a) return;
- const ex = a.exercises.map(e => ({ key: e.key, name: e.name, target: e.target, note: e.note, sets: e.sets.filter(s => s.done || s.kg != null || s.reps != null).map(s => ({ kg: s.kg ?? num(s.phKg), reps: s.reps ?? num(s.phReps), done: true })) })).filter(e => e.sets.length);
+ const ex = a.exercises.map(e => ({ key: e.key, name: e.name, target: e.target, note: e.note, sets: e.sets.filter(s => s.done || s.kg != null || s.reps != null || s.sec != null).map(s => { const o = { kg: s.kg ?? num(s.phKg), reps: s.reps ?? (s.sec != null ? null : num(s.phReps)), done: true }; const sec = s.sec ?? (o.reps != null ? null : num(s.phSec)); if (sec != null) o.sec = sec; return o; }) })).filter(e => e.sets.length);
  if (!ex.length) { toast('Nu ai notat nicio serie.'); return; }
  const sess = { id: a.id, date: a.date, start: a.start, end: new Date().toISOString(), programId: a.programId, dayId: a.dayId, title: a.title, athlete: cfg.athlete, exercises: ex };
  const before = earnedIds(); S.sessions.unshift(sess); S.active = null; stopRest(); await idb.del('kv', 'active');
@@ -636,7 +664,7 @@ function summaryCard(s, share) {
  const mins = timed ? Math.round((new Date(s.end) - new Date(s.start)) / 60000) : 0;
  let sets = 0, vol = 0;
  const rows = s.exercises.map(e => {
-  const done = e.sets.filter(x => x.done && (x.kg != null || x.reps != null)); if (!done.length) return '';
+  const done = e.sets.filter(x => x.done && (x.kg != null || x.reps != null || x.sec != null)); if (!done.length) return '';
   sets += done.length; const v = done.reduce((t,x) => t + (x.kg||0) * (x.reps||0), 0); vol += v;
   const top = Math.max(0, ...done.map(x => x.kg || 0));
   const { prev, maxTop } = prevOf(e.key, s);
@@ -644,7 +672,7 @@ function summaryCard(s, share) {
   if (prev && top > maxTop) st = '<div class="st pr">RECORD</div>';
   else if (prev) { const pv = prev.reduce((t,x) => t + x.kg * x.reps, 0); const ch = pv ? (v - pv) / pv * 100 : 0; if (Math.abs(ch) >= 1) st = `<div class="st ${ch > 0 ? 'up' : 'dn'}">VOL ${ch > 0 ? '+' : '−'}${roNum(Math.abs(ch).toFixed(1))}%</div>`; }
   const digs = top ? [...roNum(top)].map(c => `<i class="${/[0-9]/.test(c) ? '' : 'p'}">${esc(c)}</i>`).join('') : '<i>–</i>';
-  return `<div class="sum-r"><div><b>${esc(exName(e.key).replace(/\s*\(.*\)$/, ''))}</b><small>${esc(done.map(x => `${roNum(x.kg ?? 0)}×${x.reps ?? '–'}`).join(' '))}</small></div><div class="digs">${digs}</div>${st}</div>`;
+  return `<div class="sum-r"><div><b>${esc(exName(e.key).replace(/\s*\(.*\)$/, ''))}</b><small>${esc(done.map(x => fmtSet(x, false)).join(' '))}</small></div><div class="digs">${digs}</div>${st}</div>`;
  }).join('');
  const title = (s.title || 'Antrenament').split(' · ').pop();
  const lw = Math.max(...title.split(/\s+/).map(w => w.length)); const fs = Math.max(20, Math.min(42, Math.floor(230 / (lw * 0.84))));
@@ -653,7 +681,7 @@ function summaryCard(s, share) {
   <div class="sum-t"><h2 style="font-size:${fs}px">${esc(title)}</h2><div class="d">${ZI[dt.getDay()]} ${pad(d)}.${pad(m)}${timed ? `<br>${hm(s.start)} → ${hm(s.end)}` : ''}</div></div>
   <div class="sum-r hd"><span>EXERCIȚIU · SERII FĂCUTE</span><span>KG MAX</span><span>STATUS</span></div>
   ${rows}
-  <div class="sum-f">${sets} SERII · ${Math.round(vol).toLocaleString('ro-RO')} KG${mins ? ` · ${mins} MIN` : ''}</div>
+  <div class="sum-f">${sets} SERII${vol ? ` · ${Math.round(vol).toLocaleString('ro-RO')} KG` : ''}${mins ? ` · ${mins} MIN` : ''}</div>
  </div>${share ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="share-sum" data-id="${esc(s.id)}">Salvează ca imagine</button><a class="btn sm ghost" href="#session-${esc(s.id)}">Detalii</a></div>` : ''}`;
 }
 async function shareSummary(id) {
@@ -763,10 +791,11 @@ function exCard(e, i, a) {
   <div class="ex-h"><h3>${esc(exName(ck))} ${e.target ? `<span class="pill">${esc(e.target)}</span>` : ''}</h3>
    <button class="x" data-act="w-up" data-i="${i}" title="Mută sus" aria-label="Mută sus">↑</button><button class="x" data-act="w-del" data-i="${i}" title="Scoate" aria-label="Scoate exercițiul">✕</button></div>
   <div class="last">${last ? `Data trecută (${fmtDate(last.s.date)}): <b>${esc(setsTxt(last.e.sets))}</b>` : 'Prima dată la acest exercițiu.'}${last?.e.note ? `<br>Notă: ${esc(last.e.note)}` : ''}</div>
-  <div class="sets"><div class="set hd"><span>#</span><span>kg</span><span>rep.</span><span>✓</span><span></span></div>
+  <div class="sets"><div class="set hd"><span>#</span><span>kg</span><span>rep.</span><span>sec</span><span>✓</span><span></span></div>
    ${e.sets.map((s, j) => `<div class="set ${s.done ? 'done' : ''}" data-j="${j}"><span class="n">${j+1}</span>
     <input type="text" inputmode="decimal" aria-label="kg seria ${j+1}" data-w="kg" value="${s.kg ?? ''}" placeholder="${esc(s.phKg)}">
     <input type="text" inputmode="numeric" aria-label="repetări seria ${j+1}" data-w="reps" value="${s.reps ?? ''}" placeholder="${esc(s.phReps)}">
+    <input type="text" inputmode="numeric" aria-label="secunde seria ${j+1}" data-w="sec" value="${s.sec ?? ''}" placeholder="${esc(s.phSec ?? '')}">
     <button class="chk" data-act="w-done" aria-label="Bifează seria ${j+1}">✓</button><button class="x" data-act="w-setdel" aria-label="Șterge seria">−</button></div>`).join('')}</div>
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="w-setadd">+ Serie</button></div>
   <div class="setup"><div class="setup-h">${ICON.cam} Setare aparat <span class="mute small" style="font-weight:500">${L.images.length}/5</span></div>
@@ -793,7 +822,7 @@ function vSession(id) {
  const dur = s.end ? Math.round((new Date(s.end) - new Date(s.start)) / 60000) : null;
  return `<a href="#history" class="btn sm ghost">‹ Istoric</a>${summaryCard(s, false)}<div class="row" style="margin-top:8px"><button class="btn sm" data-act="share-sum" data-id="${esc(s.id)}">Salvează ca imagine</button></div><h2 style="margin:20px 0 4px">Detalii serii</h2><p class="mute" style="margin:0 0 12px">${fmtDate(s.date)}${dur ? ` · ${dur} min` : ''}${s.legacy ? ` · importat din ${esc(s.src)}` : ''}</p>
  ${s.exercises.map(e => `<div class="card"><div class="row"><h3 class="grow" style="flex:1">${esc(exName(e.key))}</h3><a class="small" href="#ex-${esc(canon(e.key))}">Progres ›</a></div>
-  <table><tr><th>#</th><th>kg</th><th>rep.</th><th>1RM est.</th></tr>${e.sets.map((x,i)=>`<tr style="${x.done?'':'opacity:.5'}"><td>${i+1}</td><td>${x.kg ?? '–'}</td><td>${x.reps ?? '–'}</td><td>${x.kg && x.reps ? Math.round(e1rm(x.kg,x.reps)) : '–'}</td></tr>`).join('')}</table>${e.note ? `<p class="mute small">${esc(e.note)}</p>` : ''}</div>`).join('')}
+  ${(() => { const hs = e.sets.some(x => x.sec != null); return `<table><tr><th>#</th><th>kg</th><th>rep.</th>${hs ? '<th>sec</th>' : ''}<th>1RM est.</th></tr>${e.sets.map((x,i)=>`<tr style="${x.done?'':'opacity:.5'}"><td>${i+1}</td><td>${x.kg ?? '–'}</td><td>${x.reps ?? '–'}</td>${hs ? `<td>${x.sec ?? '–'}</td>` : ''}<td>${x.kg && x.reps ? Math.round(e1rm(x.kg,x.reps)) : '–'}</td></tr>`).join('')}</table>`; })()}${e.note ? `<p class="mute small">${esc(e.note)}</p>` : ''}</div>`).join('')}
  ${s.legacy ? '' : `<div class="row" style="margin-top:14px"><button class="btn bad" data-act="sess-del" data-id="${esc(s.id)}">Șterge antrenamentul</button></div>`}`;
 }
 function exStats() {
@@ -836,7 +865,7 @@ function vExercise(key) {
  ${L && (L.images.length || L.setup) ? `<div class="card"><div class="setup-h">${ICON.cam} Setare aparat</div><div class="thumbs">${L.images.map((im,k)=>`<div class="thumb" data-act="view" data-key="${esc(key)}" data-k="${k}" data-img="${esc(im.path)}" role="button"></div>`).join('')}</div>${L.setup ? `<p style="margin:4px 0 0">${esc(L.setup)}</p>` : ''}</div>` : ''}
  ${r ? `<div class="grid2" style="margin-top:12px"><div class="stat"><b>${Math.max(...r.pts.map(p=>p.top))} kg</b><span>greutate maximă</span></div><div class="stat"><b>${Math.round(Math.max(...r.pts.map(p=>p.best)))} kg</b><span>1RM estimat (record)</span></div></div>
  <div class="card" style="margin-top:12px"><h3>1RM estimat</h3>${lineChart(r.pts, 'best', 'kg')}</div>
- <div class="card"><h3>Istoric</h3><table><tr><th>Data</th><th>Serii</th></tr>${[...r.pts].reverse().map(p => `<tr><td style="white-space:nowrap">${esc(fmtDate(p.date))}</td><td>${esc(setsTxt(p.sets))}</td></tr>`).join('')}</table></div>` : '<div class="card empty">Nicio serie notată încă.</div>'}`;
+ <div class="card"><h3>Istoric</h3><table><tr><th>Data</th><th>Serii</th></tr>${[...r.pts].reverse().map(p => `<tr><td style="white-space:nowrap">${esc(fmtDate(p.date))}</td><td>${esc(setsTxt(p.sets))}</td></tr>`).join('')}</table></div>` : (() => { const h = allSessions().map(ss => ({ ss, e: ss.exercises.find(x => canon(x.key) === key) })).filter(o => o.e && o.e.sets.some(x => x.done)); if (!h.length) return '<div class="card empty">Nicio serie notată încă.</div>'; const bs = Math.max(0, ...h.flatMap(o => o.e.sets.map(x => x.sec || 0))); return `${bs ? `<div class="grid2" style="margin-top:12px"><div class="stat"><b>${bs} s</b><span>cel mai mult timp</span></div></div>` : ''}<div class="card" style="margin-top:12px"><h3>Istoric</h3><table><tr><th>Data</th><th>Serii</th></tr>${h.map(o => `<tr><td style="white-space:nowrap">${esc(fmtDate(o.ss.date))}</td><td>${esc(setsTxt(o.e.sets))}</td></tr>`).join('')}</table></div>`; })()}`;
 }
 function exList(q) {
  const nq = norm(q || ''); const u = usage(); const cat = catalog().filter(c => !nq || norm(c.name).includes(nq) || c.aliases.some(a => a.replace(/-/g, ' ').includes(nq)));
@@ -953,8 +982,17 @@ document.addEventListener('click', async ev => {
   case 'sync': if (cfg.token) pull(); else location.hash = '#settings'; break;
   case 'start-next': { const nd = nextDay(); if (S.active) location.hash = '#workout'; else nd ? startWorkout(nd.p.id, nd.d.id) : startWorkout(); break; }
   case 'start': startWorkout(t.dataset.p, t.dataset.d); break;
-  case 'w-done': { const s = a.exercises[ei].sets[sj]; s.done = !s.done; if (s.done) { const pv = a.exercises[ei].sets[sj-1] || {}; if (s.kg == null) s.kg = num(s.phKg) ?? pv.kg ?? null; if (s.reps == null) s.reps = num(s.phReps) ?? pv.reps ?? null; } setEl.classList.toggle('done', s.done); setEl.querySelector('[data-w=kg]').value = s.kg ?? ''; setEl.querySelector('[data-w=reps]').value = s.reps ?? ''; saveActive(); break; }
-  case 'w-setadd': { const e = a.exercises[ei]; const prev = e.sets.at(-1) || {}; e.sets.push({ kg: null, reps: null, done: false, phKg: prev.kg ?? prev.phKg ?? '', phReps: prev.reps ?? prev.phReps ?? '' }); saveActive(); render(); break; }
+  case 'start-mode': startWorkout(t.dataset.p || undefined, t.dataset.d || undefined, t.dataset.m, !!$('#upd-prog')?.checked); break;
+  case 'w-done': { const s = a.exercises[ei].sets[sj];
+   if (!s.done) {
+    const pv = a.exercises[ei].sets[sj-1] || {};
+    if (s.reps == null && s.sec == null) { const r = num(s.phReps) ?? pv.reps ?? null; if (r != null) s.reps = r; else { const t = num(s.phSec) ?? pv.sec ?? null; if (t != null) s.sec = t; } }
+    if (s.reps == null && s.sec == null) { toast('Completează repetările sau timpul în secunde.'); setEl.querySelector('[data-w=reps]').focus(); break; }
+    if (s.kg == null) s.kg = num(s.phKg) ?? pv.kg ?? null;
+    s.done = true;
+   } else s.done = false;
+   setEl.classList.toggle('done', s.done); for (const f of ['kg','reps','sec']) setEl.querySelector(`[data-w=${f}]`).value = s[f] ?? ''; saveActive(); break; }
+  case 'w-setadd': { const e = a.exercises[ei]; const prev = e.sets.at(-1) || {}; e.sets.push({ kg: null, reps: null, sec: null, done: false, phKg: prev.kg ?? prev.phKg ?? '', phReps: prev.reps ?? prev.phReps ?? '', phSec: prev.sec ?? prev.phSec ?? '' }); saveActive(); render(); break; }
   case 'w-setdel': a.exercises[ei].sets.splice(sj, 1); saveActive(); render(); break;
   case 'w-del': if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = '?'; toast('Apasă din nou ✕ ca să scoți exercițiul.'); return; } a.exercises.splice(ei, 1); saveActive(); render(); break;
   case 'w-up': if (ei > 0) { [a.exercises[ei-1], a.exercises[ei]] = [a.exercises[ei], a.exercises[ei-1]]; saveActive(); render(); } break;
@@ -1026,7 +1064,7 @@ document.addEventListener('input', ev => {
  if (t.dataset.w && S.active) {
   const exEl = t.closest('.ex'); if (!exEl) return; const e = S.active.exercises[+exEl.dataset.i];
   const setEl = t.closest('.set');
-  if (setEl) { const st = e.sets[+setEl.dataset.j]; st[t.dataset.w] = t.value.trim() === '' ? null : num(t.value); st.done = st.kg != null && st.reps != null; setEl.classList.toggle('done', st.done); }
+  if (setEl) { const st = e.sets[+setEl.dataset.j]; st[t.dataset.w] = t.value.trim() === '' ? null : num(t.value); st.done = st.reps != null || st.sec != null; setEl.classList.toggle('done', st.done); }
   else if (t.dataset.w === 'rest') e.rest = +t.value || cfg.rest;
   else if (t.dataset.w === 'note') e.note = t.value;
   else if (t.dataset.w === 'setup') { libEntry(e.key, e.name).setup = t.value; clearTimeout(t._t); t._t = setTimeout(() => saveJson(P.lib(), S.lib, `Setări aparat: ${e.name}`), 1200); }
